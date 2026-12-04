@@ -209,7 +209,7 @@
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false }
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: true }
         });
       }
     } catch (e) {
@@ -620,6 +620,7 @@
       loadingStoreMenu: false,
       user: null,
       authMode: 'login',
+      passwordRecoveryActive: false,
       otpStep: 'email',
       otpEmail: '',
       stores: [],
@@ -1829,7 +1830,24 @@
           if (data?.session?.user) {
             applyAuthUser(data.session.user);
           }
-          supabaseClient.auth.onAuthStateChange((_event, session) => {
+          const hashOrSearch = String(window.location.hash || '') + String(window.location.search || '');
+          if (hashOrSearch.includes('type=recovery')) {
+            state.passwordRecoveryActive = true;
+            state.mode = 'customer';
+            state.selectedStoreId = null;
+            state.customerTab = 'profile';
+          }
+          supabaseClient.auth.onAuthStateChange((event, session) => {
+            if (event === 'PASSWORD_RECOVERY') {
+              state.passwordRecoveryActive = true;
+              state.mode = 'customer';
+              state.selectedStoreId = null;
+              state.customerTab = 'profile';
+              if (session?.user) applyAuthUser(session.user);
+              renderApp();
+              showToast('Digite sua nova senha abaixo.');
+              return;
+            }
             if (session?.user) {
               applyAuthUser(session.user);
               syncOrdersFromSupabase().then(() => renderApp());
@@ -2135,6 +2153,11 @@
     function renderView() {
       const main = document.getElementById('main-view');
       if (!main) return;
+
+      if (state.passwordRecoveryActive) {
+        main.innerHTML = renderAuthCard();
+        return;
+      }
 
       if (state.mode === 'merchant') {
         main.innerHTML = renderMerchantPanel();
@@ -2636,6 +2659,39 @@
     // 8. LOGIN DO CLIENTE, PEDIDOS E PERFIL
     // =========================================================================
     function renderAuthCard(subtitleNotice = '') {
+      if (state.passwordRecoveryActive) {
+        return `
+          <div class="p-4 pt-5 anim-fade space-y-3">
+            <div class="bg-white rounded-3xl border border-gray-200/90 shadow-sm p-5 space-y-4">
+              <div class="text-center space-y-1">
+                <div class="w-12 h-12 rounded-2xl bg-brand text-white mx-auto flex items-center justify-center shadow-md shadow-brand/25">
+                  ${renderNaPortaLogoSvg('w-7 h-7 text-white')}
+                </div>
+                <h2 class="text-lg font-black text-graphite">Criar nova senha</h2>
+                <p class="text-xs text-gray-500">Digite sua nova senha abaixo para concluir a recuperação da conta.</p>
+              </div>
+
+              <form onsubmit="submitNewPasswordRecovery(event)" class="space-y-2.5" autocomplete="on">
+                <div>
+                  <label for="new-pass-input" class="block text-[11px] font-bold text-gray-500 mb-1">Nova senha</label>
+                  <input id="new-pass-input" name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+                </div>
+                <div>
+                  <label for="confirm-pass-input" class="block text-[11px] font-bold text-gray-500 mb-1">Confirmar nova senha</label>
+                  <input id="confirm-pass-input" name="confirm-password" type="password" required minlength="6" autocomplete="new-password" placeholder="Repita a nova senha" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
+                  Salvar nova senha
+                </button>
+                <button type="button" onclick="cancelPasswordRecovery()" class="w-full py-1.5 text-[11px] font-bold text-gray-500 hover:text-graphite">
+                  Cancelar e voltar ao login
+                </button>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
       const isSignup = state.authMode === 'signup';
       return `
         <div class="p-4 pt-5 anim-fade space-y-3">
@@ -2784,6 +2840,57 @@
       }
     }
 
+    async function submitNewPasswordRecovery(ev) {
+      ev.preventDefault();
+      const newPass = (document.getElementById('new-pass-input')?.value || '').trim();
+      const confirmPass = (document.getElementById('confirm-pass-input')?.value || '').trim();
+
+      if (newPass.length < 6) {
+        showToast('A nova senha deve ter pelo menos 6 caracteres.');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        showToast('As senhas digitadas não são iguais.');
+        return;
+      }
+      if (!supabaseClient) {
+        showToast('Conexão com o servidor indisponível.');
+        return;
+      }
+
+      try {
+        const { data, error } = await supabaseClient.auth.updateUser({ password: newPass });
+        if (error) {
+          showToast('Link expirado ou inválido. Peça um novo e-mail de redefinição.');
+          return;
+        }
+        state.passwordRecoveryActive = false;
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+        if (data?.user) {
+          state.user = {
+            id: data.user.id,
+            email: data.user.email,
+            name: data.user.user_metadata?.full_name || data.user.email?.split('@')[0] || 'Usuário',
+            provider: 'email'
+          };
+        }
+        renderApp();
+        showToast('Senha alterada com sucesso!');
+      } catch (e) {
+        showToast('Não foi possível atualizar a senha agora.');
+      }
+    }
+
+    function cancelPasswordRecovery() {
+      state.passwordRecoveryActive = false;
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      renderApp();
+    }
+
     function renderCallLogsBox(callLogs) {
       if (!Array.isArray(callLogs) || callLogs.length === 0) return '';
       return `
@@ -2929,7 +3036,7 @@
     }
 
     function renderProfileView() {
-      if (!state.user) return renderAuthCard();
+      if (!state.user || state.passwordRecoveryActive) return renderAuthCard();
 
       return `
         <div class="p-3.5 space-y-3.5 anim-fade">
