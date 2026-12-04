@@ -209,7 +209,7 @@
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: true, autoRefreshToken: true }
+          auth: { persistSession: false, autoRefreshToken: false }
         });
       }
     } catch (e) {
@@ -619,6 +619,7 @@
       selectedStoreId: null,
       loadingStoreMenu: false,
       user: null,
+      authMode: 'login',
       otpStep: 'email',
       otpEmail: '',
       stores: [],
@@ -1025,10 +1026,7 @@
         }
       } catch (e) {}
 
-      try {
-        const u = safeStorage.get('naporta_user');
-        if (u) state.user = JSON.parse(u);
-      } catch (e) {}
+      // Sessão não persistida no app (Google/iCloud salvam a senha no formulário)
 
       try {
         const cats = safeStorage.get('naporta_categories');
@@ -1040,31 +1038,7 @@
         }
       } catch (e) {}
 
-      try {
-        const st = safeStorage.get('naporta_stores');
-        if (st) {
-          const parsed = JSON.parse(st);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const seedById = new Map(SEED_STORES.map(x => [x.id, x]));
-            state.stores = parsed.map(s => {
-              const seed = seedById.get(s.id);
-              return {
-                ...seed,
-                ...s,
-                city: s.city || seed?.city || 'Piranhas - GO',
-                partner_email: s.partner_email || seed?.partner_email || '',
-                addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (seed?.addon_groups || []),
-                products: Array.isArray(s.products) ? s.products : (seed?.products || []),
-                promo: s.promo || seed?.promo || null,
-                story: s.story || seed?.story || null,
-                paymentDiscount: s.paymentDiscount || getDefaultPaymentDiscount(),
-                reviews: Array.isArray(s.reviews) ? s.reviews : [],
-                reviewCount: Number(s.reviewCount || (Array.isArray(s.reviews) ? s.reviews.length : 0))
-              };
-            });
-          }
-        }
-      } catch (e) {}
+      // Lojas carregadas 100% do Supabase (sem cache local de demonstração)
     }
 
     function persistLocalState() {
@@ -1074,11 +1048,8 @@
       safeStorage.set('naporta_cart', JSON.stringify(state.cart));
       safeStorage.set('naporta_orders', JSON.stringify(state.orders));
       safeStorage.set('naporta_delivery_info', JSON.stringify(state.deliveryInfo));
-      if (Array.isArray(state.stores) && state.stores.length > 0) {
-        safeStorage.set('naporta_stores', JSON.stringify(state.stores));
-      }
-      if (state.user) safeStorage.set('naporta_user', JSON.stringify(state.user));
-      else safeStorage.remove('naporta_user');
+      safeStorage.remove('naporta_stores');
+      safeStorage.remove('naporta_user');
     }
 
 
@@ -1829,7 +1800,7 @@
     // 5. INICIALIZAÇÃO + SUPABASE ESCALA (LAZY LOADING + SYNC)
     // =========================================================================
     async function initApp() {
-      state.stores = JSON.parse(JSON.stringify(SEED_STORES));
+      state.stores = [];
       loadSavedLocalState();
       syncStoresOpenBySchedule(true);
       renderApp();
@@ -1892,46 +1863,42 @@
       if (!supabaseClient) return;
       try {
         // Carrega apenas metadados das lojas para suportar até 500 empresas com leveza
-        const { data: dbStores, error } = await supabaseClient.from('stores').select('*');
-        if (!error && Array.isArray(dbStores) && dbStores.length > 0) {
-          const localByName = new Map(state.stores.map(x => [x.name.toLowerCase(), x]));
-          const mapped = dbStores.map(s => {
-            const local = localByName.get(String(s.name || '').toLowerCase());
+        const { data: dbStores, error } = await supabaseClient.from('stores').select('*').order('created_at', { ascending: false });
+        if (!error && Array.isArray(dbStores)) {
+          const prevById = new Map(state.stores.map(x => [x.id, x]));
+          state.stores = dbStores.map(s => {
+            const prev = prevById.get(s.id);
             return {
               id: s.id,
               name: s.name,
-              city: s.city || local?.city || 'Piranhas - GO',
-              partner_email: s.partner_email || local?.partner_email || '',
+              city: s.city || 'Piranhas - GO',
+              partner_email: s.partner_email || '',
               category: s.category || 'Restaurantes',
-              subtitle: s.subtitle || local?.subtitle || (s.city || state.city),
-              rating: Number(s.rating || local?.rating || 4.9),
-              eta: s.eta || local?.eta || '25-40 min',
+              subtitle: s.subtitle || (s.city || state.city),
+              rating: Number(s.rating || 4.9),
+              eta: s.eta || '25-40 min',
               delivery_fee: Number(s.delivery_fee || 0),
               is_open: s.is_open !== false,
-              autoHours: Boolean(s.auto_hours ?? local?.autoHours),
-              openTime: s.open_time || local?.openTime || '08:00',
-              closeTime: s.close_time || local?.closeTime || '23:00',
-              openDays: Array.isArray(s.open_days) ? s.open_days : (local?.openDays || [0, 1, 2, 3, 4, 5, 6]),
-              hoursText: s.hours_text || local?.hoursText || 'Seg a Dom • 08:00 às 23:00',
+              autoHours: Boolean(s.auto_hours),
+              openTime: s.open_time || '08:00',
+              closeTime: s.close_time || '23:00',
+              openDays: Array.isArray(s.open_days) ? s.open_days : [0, 1, 2, 3, 4, 5, 6],
+              hoursText: s.hours_text || 'Seg a Dom • 08:00 às 23:00',
               approved: s.approved !== false,
-              pix_key_type: s.pix_key_type || local?.pix_key_type || 'email',
+              pix_key_type: s.pix_key_type || 'email',
               pix_key: s.pix_key || 'pix@naporta.com.br',
               pix_name: s.pix_name || s.name,
-              image_url: s.image_url || local?.image_url || SEED_STORES[0].image_url,
-              addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (local?.addon_groups || []),
-              products: local?.products || [],
-              promo: s.promo || local?.promo || null,
-              story: s.story || local?.story || null,
-              paymentDiscount: s.payment_discount || local?.paymentDiscount || getDefaultPaymentDiscount(),
-              reviews: local?.reviews || [],
-              reviewCount: Number(local?.reviewCount || 0),
-              _menuLoaded: false
+              image_url: s.image_url || 'https://placehold.co/600x400/EA1D2C/FFFFFF?text=NaPorta',
+              addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (prev?.addon_groups || []),
+              products: prev?.products || [],
+              promo: s.promo || null,
+              story: s.story || null,
+              paymentDiscount: s.payment_discount || getDefaultPaymentDiscount(),
+              reviews: prev?.reviews || [],
+              reviewCount: Number(prev?.reviewCount || 0),
+              _menuLoaded: Boolean(prev?._menuLoaded)
             };
           });
-          const names = new Set(mapped.map(x => x.name.toLowerCase()));
-          const existingLocal = state.stores.filter(x => !names.has(x.name.toLowerCase()));
-          state.stores = [...mapped, ...existingLocal];
-          persistLocalState();
         }
       } catch (e) {}
     }
@@ -2037,7 +2004,9 @@
       if (state.realtimePollTimer) clearInterval(state.realtimePollTimer);
       state.realtimePollTimer = setInterval(async () => {
         if (!supabaseClient) return;
+        await syncStoresFromSupabase();
         await syncOrdersFromSupabase();
+        renderView();
         if (state.activeChatOrderId) {
           await fetchOrderMessagesFromSupabase(state.activeChatOrderId);
         }
@@ -2053,10 +2022,15 @@
       try {
         supabaseClient
           .channel('naporta-live')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, () => {
+            syncStoresFromSupabase().then(() => {
+              renderView();
+            });
+          })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
             syncOrdersFromSupabase().then(() => {
               checkAndNotifyNewMerchantOrders();
-              if (state.customerTab === 'orders' || state.mode === 'merchant') renderView();
+              if (state.customerTab === 'orders' || state.mode === 'merchant' || state.mode === 'admin') renderView();
               if (state.activeChatOrderId) openChatModal(state.activeChatOrderId, state.activeChatRole);
             });
           })
@@ -2317,6 +2291,11 @@
       }
     }
 
+    function scrollToStoreSection(elId) {
+      const el = document.getElementById(elId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function renderStoreDetail(storeId) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store) {
@@ -2352,13 +2331,23 @@
             </div>
           </div>
 
+          ${sections.length > 1 ? `
+            <div class="sticky top-14 z-20 bg-white/95 backdrop-blur-md border-b border-gray-200 px-3.5 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+              ${sections.map(([sectionTitle], idx) => `
+                <button type="button" onclick="scrollToStoreSection('store-sec-${idx}')" class="shrink-0 px-3 py-1.5 rounded-full bg-surface hover:bg-red-50 hover:text-brand border border-gray-200 text-[11px] font-extrabold text-graphite transition">
+                  ${esc(sectionTitle)}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+
           <div class="p-3.5 space-y-4">
             ${state.loadingStoreMenu ? `<div class="text-center text-xs text-gray-400 py-4">Carregando cardápio...</div>` : ''}
 
             ${sections.length === 0
               ? `<div class="bg-white rounded-2xl p-6 text-center border border-gray-200 text-xs text-gray-500">Esta loja ainda está cadastrando seus produtos.</div>`
-              : sections.map(([sectionTitle, prods]) => `
-                <div class="space-y-2.5">
+              : sections.map(([sectionTitle, prods], idx) => `
+                <div id="store-sec-${idx}" class="space-y-2.5 scroll-mt-28">
                   <div class="flex items-center justify-between">
                     <h3 class="text-sm font-black text-graphite">${esc(sectionTitle)}</h3>
                     <span class="text-[10px] font-bold text-gray-400">${prods.length} ${prods.length === 1 ? 'item' : 'itens'}</span>
@@ -2647,7 +2636,7 @@
     // 8. LOGIN DO CLIENTE, PEDIDOS E PERFIL
     // =========================================================================
     function renderAuthCard(subtitleNotice = '') {
-      const isCodeStep = state.otpStep === 'code';
+      const isSignup = state.authMode === 'signup';
       return `
         <div class="p-4 pt-5 anim-fade space-y-3">
           ${subtitleNotice ? `
@@ -2662,51 +2651,47 @@
                 ${renderNaPortaLogoSvg('w-7 h-7 text-white')}
               </div>
               <h2 class="text-lg font-black text-graphite">Na<span class="text-brand">Porta</span></h2>
-              <p class="text-xs text-gray-500">Entre com sua conta Google ou código no e-mail para acompanhar pedidos.</p>
+              <p class="text-xs text-gray-500">${isSignup ? 'Crie sua conta com e-mail e senha para fazer pedidos.' : 'Entre com seu e-mail e senha para pedir e acompanhar entregas.'}</p>
             </div>
 
-            <button type="button" onclick="openGoogleLoginModal()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-graphite text-xs font-extrabold shadow-xs flex items-center justify-center gap-2.5 transition">
-              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-              </svg>
-              <span>Continuar com o Google</span>
-            </button>
-
-            <div class="flex items-center gap-2.5 text-[10px] font-bold text-gray-400">
-              <span class="flex-1 h-px bg-gray-200"></span>
-              <span>OU CÓDIGO NO E-MAIL</span>
-              <span class="flex-1 h-px bg-gray-200"></span>
+            <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl">
+              <button type="button" onclick="state.authMode='login'; renderView();" class="py-2 rounded-xl text-xs font-extrabold transition ${!isSignup ? 'bg-white text-brand shadow-xs' : 'text-gray-500'}">
+                Entrar
+              </button>
+              <button type="button" onclick="state.authMode='signup'; renderView();" class="py-2 rounded-xl text-xs font-extrabold transition ${isSignup ? 'bg-white text-brand shadow-xs' : 'text-gray-500'}">
+                Criar conta
+              </button>
             </div>
 
-            ${!isCodeStep ? `
-              <form onsubmit="sendSupabaseOtp(event)" class="space-y-2.5">
+            <form onsubmit="submitCustomerAuth(event)" class="space-y-2.5" autocomplete="on">
+              ${isSignup ? `
                 <div>
-                  <label class="block text-[11px] font-bold text-gray-500 mb-1">Seu e-mail</label>
-                  <input id="auth-email-input" type="email" required value="${esc(state.otpEmail)}" placeholder="voce@exemplo.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+                  <label for="auth-name-input" class="block text-[11px] font-bold text-gray-500 mb-1">Seu nome</label>
+                  <input id="auth-name-input" name="name" type="text" required autocomplete="name" placeholder="Como devemos te chamar?" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
                 </div>
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
-                  Enviar código de acesso
+              ` : ''}
+              <div>
+                <label for="auth-email-input" class="block text-[11px] font-bold text-gray-500 mb-1">Seu e-mail</label>
+                <input id="auth-email-input" name="email" type="email" required autocomplete="username" value="${esc(state.otpEmail)}" placeholder="voce@exemplo.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+              </div>
+              <div>
+                <label for="auth-pass-input" class="block text-[11px] font-bold text-gray-500 mb-1">Sua senha</label>
+                <input id="auth-pass-input" name="password" type="password" required minlength="6" autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Mínimo 6 caracteres" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
+                ${isSignup ? 'Criar minha conta' : 'Entrar na conta'}
+              </button>
+              ${!isSignup ? `
+                <button type="button" onclick="resetCustomerPassword()" class="w-full py-1 text-[11px] font-bold text-gray-500 hover:text-brand transition">
+                  Esqueci minha senha
                 </button>
-              </form>
-            ` : `
-              <form onsubmit="verifySupabaseOtp(event)" class="space-y-2.5">
-                <div class="text-center text-[11px] text-gray-500 leading-relaxed">
-                  Enviamos um código numérico para <strong class="text-graphite">${esc(state.otpEmail)}</strong>. Abra sua caixa de entrada e digite o código recebido.
-                </div>
-                <input id="auth-otp-input" type="text" maxlength="8" inputmode="numeric" required placeholder="000000" class="w-full py-2.5 px-4 rounded-xl bg-surface border border-gray-200 text-center text-lg font-black tracking-[0.28em] text-graphite focus:outline-none focus:bg-white focus:border-brand" />
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
-                  Confirmar código
-                </button>
-                <button type="button" onclick="state.otpStep='email'; renderView();" class="w-full py-1.5 text-[11px] font-bold text-gray-500 hover:text-graphite">
-                  Trocar e-mail
-                </button>
-              </form>
-            `}
+              ` : ''}
+            </form>
 
             <div class="pt-3 border-t border-gray-100 flex flex-col items-center gap-2">
+              <button type="button" onclick="openPrivacyPolicyModal()" class="text-[11px] font-semibold text-gray-500 hover:text-graphite underline">
+                Política de Privacidade e Termos (LGPD)
+              </button>
               <button type="button" onclick="enterPartnerPanel()" class="text-[11px] font-bold text-brand hover:underline">
                 É lojista? Entrar no Painel do Parceiro
               </button>
@@ -2719,65 +2704,83 @@
       `;
     }
 
-    async function openGoogleLoginModal() {
-      if (!supabaseClient) {
-        showToast('Conexão com o Supabase indisponível no momento.');
-        return;
-      }
-      try {
-        showToast('Redirecionando para o login Google...');
-        const redirectTo = window.location.origin + window.location.pathname;
-        const { error } = await supabaseClient.auth.signInWithOAuth({
-          provider: 'google',
-          options: { redirectTo }
-        });
-        if (error) {
-          showToast('Ative o provedor Google no Supabase ou use o código por e-mail.');
-        }
-      } catch (e) {
-        showToast('Não foi possível iniciar o login com Google agora.');
-      }
-    }
-
-    async function sendSupabaseOtp(ev) {
+    async function submitCustomerAuth(ev) {
       ev.preventDefault();
-      const email = (document.getElementById('auth-email-input')?.value || '').trim();
-      if (!email) return;
+      const email = (document.getElementById('auth-email-input')?.value || '').trim().toLowerCase();
+      const password = (document.getElementById('auth-pass-input')?.value || '').trim();
+      const name = (document.getElementById('auth-name-input')?.value || '').trim();
+      if (!email || !password) return;
       state.otpEmail = email;
+
       if (!supabaseClient) {
         showToast('Conexão com o servidor indisponível no momento.');
         return;
       }
+
       try {
-        const { error } = await supabaseClient.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-        if (error) { showToast(error.message || 'Erro ao enviar código.'); return; }
-        state.otpStep = 'code';
-        renderView();
-        showToast('Código enviado! Confira sua caixa de entrada.');
+        if (state.authMode === 'signup') {
+          const { data, error } = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { data: { full_name: name || email.split('@')[0] } }
+          });
+          if (error) {
+            showToast(error.message || 'Erro ao criar conta.');
+            return;
+          }
+          if (data?.user) {
+            state.user = {
+              id: data.user.id,
+              email,
+              name: name || email.split('@')[0],
+              provider: 'email'
+            };
+            await syncOrdersFromSupabase();
+            renderApp();
+            showToast('Conta criada e conectada com sucesso!');
+          } else {
+            showToast('Conta criada! Verifique seu e-mail se necessário e faça login.');
+            state.authMode = 'login';
+            renderView();
+          }
+        } else {
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) {
+            showToast('E-mail ou senha incorretos.');
+            return;
+          }
+          const u = data.user;
+          state.user = {
+            id: u.id,
+            email: u.email,
+            name: u.user_metadata?.full_name || u.email.split('@')[0],
+            provider: 'email'
+          };
+          await syncOrdersFromSupabase();
+          renderApp();
+          showToast(`Bem-vindo, ${state.user.name}!`);
+        }
       } catch (e) {
-        showToast('Não foi possível enviar o código agora.');
+        showToast('Não foi possível autenticar agora.');
       }
     }
 
-    async function verifySupabaseOtp(ev) {
-      ev.preventDefault();
-      const token = (document.getElementById('auth-otp-input')?.value || '').trim();
-      if (!token || !supabaseClient) return;
+    async function resetCustomerPassword() {
+      const email = (document.getElementById('auth-email-input')?.value || '').trim().toLowerCase();
+      if (!email) {
+        showToast('Digite seu e-mail acima primeiro.');
+        document.getElementById('auth-email-input')?.focus();
+        return;
+      }
+      if (!supabaseClient) { showToast('Servidor indisponível.'); return; }
       try {
-        let { data, error } = await supabaseClient.auth.verifyOtp({ email: state.otpEmail, token, type: 'email' });
-        if (error) {
-          const retry = await supabaseClient.auth.verifyOtp({ email: state.otpEmail, token, type: 'signup' });
-          data = retry.data;
-          error = retry.error;
-        }
-        if (error) { showToast('Código inválido ou expirado.'); return; }
-        state.user = { id: data?.user?.id || ('otp-' + Date.now()), email: state.otpEmail, name: state.otpEmail.split('@')[0], provider: 'email-code' };
-        state.otpStep = 'email';
-        persistLocalState();
-        renderApp();
-        showToast('Login confirmado com sucesso!');
+        const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin + window.location.pathname
+        });
+        if (error) { showToast(error.message || 'Erro ao enviar e-mail.'); return; }
+        showToast('Link de redefinição enviado para o seu e-mail!');
       } catch (e) {
-        showToast('Erro ao validar o código.');
+        showToast('Erro ao solicitar redefinição de senha.');
       }
     }
 
@@ -3633,8 +3636,51 @@
       saveCheckoutDraftInputs();
 
       if (!state.cart || state.cart.length === 0) { showToast('Sua sacola está vazia.'); closeModal(); return; }
+      if (!state.user || !isUuid(state.user.id)) {
+        closeModal();
+        navigateCustomer('profile');
+        showToast('Faça login na sua conta para finalizar o pedido.');
+        return;
+      }
       const store = state.stores.find(s => s.id === state.cart[0].storeId);
       if (!store) { showToast('Estabelecimento não encontrado.'); return; }
+
+      // Trava dupla: confere ao vivo no Supabase se a loja continua aberta
+      if (supabaseClient && isUuid(store.id)) {
+        try {
+          const { data: liveStore } = await supabaseClient
+            .from('stores')
+            .select('is_open, approved')
+            .eq('id', store.id)
+            .single();
+          if (liveStore && (!liveStore.is_open || !liveStore.approved)) {
+            store.is_open = false;
+            closeModal();
+            renderView();
+            showToast('Ops! Esta loja acabou de fechar e não está aceitando pedidos agora.');
+            return;
+          }
+        } catch (e) {}
+      }
+
+      // Trava de no máximo 4 pedidos ativos simultâneos por cliente
+      let activeCount = state.orders.filter(
+        o => String(o.userId) === String(state.user.id) && o.status !== 'completed' && o.status !== 'cancelled'
+      ).length;
+      if (supabaseClient) {
+        try {
+          const { count } = await supabaseClient
+            .from('orders')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', String(state.user.id))
+            .not('status', 'in', '("completed","cancelled")');
+          if (typeof count === 'number') activeCount = count;
+        } catch (e) {}
+      }
+      if (activeCount >= MAX_RECENT_ORDERS) {
+        showToast(`Limite de ${MAX_RECENT_ORDERS} pedidos ativos atingido. Aguarde um pedido ser entregue ou cancelado.`);
+        return;
+      }
 
       const totals = calculateCartTotals(store, state.cart, state.checkout.paymentMethod, state.checkout.cardType, state.checkout.appliedCoupon);
       const fee = totals.finalFee;
@@ -3689,22 +3735,24 @@
       const itemsPayload = state.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price, details: i.details || '' }));
 
       if (supabaseClient && isUuid(store.id)) {
-        try {
-          const { data } = await supabaseClient
-            .from('orders')
-            .insert({
-              store_id: store.id,
-              user_id: state.user?.id ? String(state.user.id) : null,
-              items: itemsPayload,
-              total,
-              status: 'pending',
-              delivery_address: fullAddress,
-              pix_code: pixCode || null
-            })
-            .select()
-            .single();
-          if (data?.id) createdId = data.id;
-        } catch (e) {}
+        const { data, error: orderErr } = await supabaseClient
+          .from('orders')
+          .insert({
+            store_id: store.id,
+            user_id: String(state.user.id),
+            items: itemsPayload,
+            total,
+            status: 'pending',
+            delivery_address: fullAddress,
+            pix_code: pixCode || null
+          })
+          .select()
+          .single();
+        if (orderErr) {
+          showToast('Erro ao enviar pedido: ' + (orderErr.message || 'tente novamente.'));
+          return;
+        }
+        if (data?.id) createdId = data.id;
       }
 
       const newOrder = {
@@ -4024,14 +4072,14 @@
                 <p class="text-xs text-gray-500">Entre com o e-mail vinculado à sua loja para acessar apenas o seu painel.</p>
               </div>
 
-              <form onsubmit="submitMerchantLogin(event)" class="space-y-2.5">
+              <form onsubmit="submitMerchantLogin(event)" class="space-y-2.5" autocomplete="on">
                 <div>
-                  <label class="block text-[11px] font-bold text-gray-500 mb-1">E-mail da loja</label>
-                  <input id="m-login-email" type="email" required placeholder="dinapolitana@naporta.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                  <label for="m-login-email" class="block text-[11px] font-bold text-gray-500 mb-1">E-mail da loja</label>
+                  <input id="m-login-email" name="email" type="email" required autocomplete="username" placeholder="dinapolitana@naporta.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <div>
-                  <label class="block text-[11px] font-bold text-gray-500 mb-1">Senha de acesso</label>
-                  <input id="m-login-pass" type="password" required placeholder="Digite sua senha" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                  <label for="m-login-pass" class="block text-[11px] font-bold text-gray-500 mb-1">Senha de acesso</label>
+                  <input id="m-login-pass" name="password" type="password" required autocomplete="current-password" placeholder="Digite sua senha" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <button type="submit" class="w-full py-3 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-md transition">
                   Entrar no Painel do Parceiro
@@ -5213,14 +5261,14 @@
                 <p class="text-xs text-gray-500">Digite a senha administrativa para gerenciar lojas e categorias na plataforma.</p>
               </div>
 
-              <form onsubmit="submitAdminLogin(event)" class="space-y-2.5">
+              <form onsubmit="submitAdminLogin(event)" class="space-y-2.5" autocomplete="on">
                 <div>
-                  <label class="block text-[11px] font-bold text-gray-500 mb-1">E-mail administrativo</label>
-                  <input id="a-login-email" type="email" required placeholder="miguelmoreiramartins14@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
+                  <label for="a-login-email" class="block text-[11px] font-bold text-gray-500 mb-1">E-mail administrativo</label>
+                  <input id="a-login-email" name="email" type="email" required autocomplete="username" placeholder="miguelmoreiramartins14@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <div>
-                  <label class="block text-[11px] font-bold text-gray-500 mb-1">Senha do Admin</label>
-                  <input id="a-login-pass" type="password" required placeholder="Digite a senha administrativa" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
+                  <label for="a-login-pass" class="block text-[11px] font-bold text-gray-500 mb-1">Senha do Admin</label>
+                  <input id="a-login-pass" name="password" type="password" required autocomplete="current-password" placeholder="Digite a senha administrativa" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <button type="submit" class="w-full py-3 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold shadow-md transition">
                   Entrar no Super Admin
@@ -5329,11 +5377,12 @@
                   <div class="text-xs font-extrabold text-graphite truncate">${esc(s.name)}</div>
                   <div class="text-[10px] text-gray-500 truncate">${esc(s.city || 'Piranhas - GO')} • ${esc(s.category)} • ${esc(s.partner_email || 'sem e-mail')}</div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onclick="openAdminEditStoreModal('${s.id}')" class="px-2.5 py-1.5 rounded-xl bg-surface hover:bg-gray-200 border border-gray-200 text-graphite text-[11px] font-extrabold transition">Editar</button>
-                  <button type="button" onclick="toggleAdminApprove('${s.id}')" class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="openAdminEditStoreModal('${s.id}')" class="px-2 py-1.5 rounded-xl bg-surface hover:bg-gray-200 border border-gray-200 text-graphite text-[10px] font-extrabold transition">Editar</button>
+                  <button type="button" onclick="toggleAdminApprove('${s.id}')" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
                     s.approved ? 'bg-graphite text-white' : 'bg-red-50 text-brand'
-                  }">${s.approved ? 'Aprovada' : 'Pausada'}</button>
+                  }">${s.approved ? 'Ativa' : 'Pausada'}</button>
+                  <button type="button" onclick="confirmDeleteAdminStoreModal('${s.id}')" class="px-2 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-brand text-[10px] font-extrabold transition">Excluir</button>
                 </div>
               </div>
             `).join('')}
@@ -5416,30 +5465,33 @@
 
       if (!name || !partner_email) return;
 
-      let storeId = 'store-' + Date.now();
-      if (supabaseClient) {
-        try {
-          const { data } = await supabaseClient
-            .from('stores')
-            .insert({
-              name,
-              city,
-              partner_email,
-              category,
-              subtitle: subtitle || `${category} em ${city}`,
-              eta,
-              delivery_fee,
-              is_open: true,
-              approved: true,
-              pix_key: pix_key || 'pix@naporta.com.br',
-              pix_name: normalizeAscii(name, 25),
-              image_url
-            })
-            .select()
-            .single();
-          if (data?.id) storeId = data.id;
-        } catch (e) {}
+      if (!supabaseClient) {
+        showToast('Supabase indisponível. Não foi possível salvar a loja.');
+        return;
       }
+      const { data: insertedStore, error: insertErr } = await supabaseClient
+        .from('stores')
+        .insert({
+          name,
+          city,
+          partner_email,
+          category,
+          subtitle: subtitle || `${category} em ${city}`,
+          eta,
+          delivery_fee,
+          is_open: true,
+          approved: true,
+          pix_key: pix_key || 'pix@naporta.com.br',
+          pix_name: normalizeAscii(name, 25),
+          image_url
+        })
+        .select()
+        .single();
+      if (insertErr || !insertedStore?.id) {
+        showToast('Erro ao salvar loja no Supabase: ' + (insertErr?.message || 'verifique o SQL/RLS'));
+        return;
+      }
+      const storeId = insertedStore.id;
 
       const newStore = {
         id: storeId,
@@ -5601,6 +5653,35 @@
       }
       renderView();
       showToast(`${s.name}: ${s.approved ? 'Aprovada na vitrine' : 'Pausada pelo Admin'}.`);
+    }
+
+    function confirmDeleteAdminStoreModal(storeId) {
+      const s = state.stores.find(x => x.id === storeId);
+      if (!s) return;
+      openModal(`
+        <div class="w-full max-w-[360px] bg-white rounded-3xl p-5 shadow-2xl space-y-3.5 text-center anim-sheet">
+          <h3 class="text-base font-black text-graphite">Excluir loja?</h3>
+          <p class="text-xs text-gray-500">Deseja remover <strong class="text-graphite">${esc(s.name)}</strong> permanentemente do Supabase?</p>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-surface text-graphite text-xs font-bold">Cancelar</button>
+            <button type="button" onclick="deleteAdminStore('${s.id}')" class="flex-1 py-2.5 rounded-xl bg-brand text-white text-xs font-extrabold">Excluir loja</button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function deleteAdminStore(storeId) {
+      if (supabaseClient && isUuid(storeId)) {
+        const { error } = await supabaseClient.from('stores').delete().eq('id', storeId);
+        if (error) {
+          showToast('Erro ao excluir loja: ' + (error.message || 'verifique permissões.'));
+          return;
+        }
+      }
+      state.stores = state.stores.filter(x => x.id !== storeId);
+      closeModal();
+      renderView();
+      showToast('Loja excluída permanentemente!');
     }
 
     // =========================================================================
