@@ -205,6 +205,9 @@
     const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery'; // Cole aqui o link oficial da Play Store quando publicar
     const PRIVACY_POLICY_URL = ''; // Opcional: cole aqui o link externo da Política de Privacidade (se vazio, abre o resumo no app)
 
+    const INITIAL_URL_PARAMS = String(window.location.hash || '') + String(window.location.search || '');
+    const IS_INITIAL_RECOVERY = INITIAL_URL_PARAMS.includes('type=recovery');
+
     let supabaseClient = null;
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
@@ -620,7 +623,7 @@
       loadingStoreMenu: false,
       user: null,
       authMode: 'login',
-      passwordRecoveryActive: false,
+      passwordRecoveryActive: IS_INITIAL_RECOVERY,
       otpStep: 'email',
       otpEmail: '',
       stores: [],
@@ -1826,16 +1829,12 @@
         };
 
         try {
-          const { data } = await supabaseClient.auth.getSession();
-          if (data?.session?.user) {
-            applyAuthUser(data.session.user);
-          }
-          const hashOrSearch = String(window.location.hash || '') + String(window.location.search || '');
-          if (hashOrSearch.includes('type=recovery')) {
+          if (IS_INITIAL_RECOVERY) {
             state.passwordRecoveryActive = true;
             state.mode = 'customer';
             state.selectedStoreId = null;
             state.customerTab = 'profile';
+            renderApp();
           }
           supabaseClient.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY') {
@@ -1850,9 +1849,17 @@
             }
             if (session?.user) {
               applyAuthUser(session.user);
-              syncOrdersFromSupabase().then(() => renderApp());
+              if (state.passwordRecoveryActive) {
+                renderApp();
+              } else {
+                syncOrdersFromSupabase().then(() => renderApp());
+              }
             }
           });
+          const { data } = await supabaseClient.auth.getSession();
+          if (data?.session?.user) {
+            applyAuthUser(data.session.user);
+          }
         } catch (e) {}
 
         await syncCategoriesFromSupabase();
