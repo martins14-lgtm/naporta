@@ -782,7 +782,7 @@
 
       if (changed) {
         persistLocalState();
-        if (!silent) renderView();
+        if (!silent) renderViewIfNotEditing();
       }
       return changed;
     }
@@ -2025,13 +2025,38 @@
       } catch (e) {}
     }
 
+    function isUserEditingForm() {
+      const el = document.activeElement;
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return true;
+      // Evita apagar campos já preenchidos em telas de login ou cadastro
+      if (state.mode === 'admin' && (!state.adminAuthenticated || state.adminTab === 'new_store' || state.adminTab === 'categories')) return true;
+      if (state.mode === 'merchant' && (!state.merchantAuthenticated || state.merchantTab !== 'orders')) return true;
+      if (state.mode === 'customer' && (state.customerTab === 'search' || (state.customerTab === 'profile' && !state.user) || state.passwordRecoveryActive)) return true;
+      return false;
+    }
+
+    function renderViewIfNotEditing() {
+      if (isUserEditingForm()) return;
+      renderView();
+    }
+
+    function getSyncSignature() {
+      const storesSig = state.stores.map(s => `${s.id}:${s.is_open}:${s.approved}:${s.delivery_fee}:${s.name}`).join('|');
+      const ordersSig = state.orders.map(o => `${o.id}:${o.status}:${o.total}`).join('|');
+      return `${storesSig}##${ordersSig}`;
+    }
+
     function startPollingFallback() {
       if (state.realtimePollTimer) clearInterval(state.realtimePollTimer);
       state.realtimePollTimer = setInterval(async () => {
         if (!supabaseClient) return;
+        const beforeSig = getSyncSignature();
         await syncStoresFromSupabase();
         await syncOrdersFromSupabase();
-        renderView();
+        const afterSig = getSyncSignature();
+        if (beforeSig !== afterSig) {
+          renderViewIfNotEditing();
+        }
         if (state.activeChatOrderId) {
           await fetchOrderMessagesFromSupabase(state.activeChatOrderId);
         }
@@ -2049,13 +2074,13 @@
           .channel('naporta-live')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, () => {
             syncStoresFromSupabase().then(() => {
-              renderView();
+              renderViewIfNotEditing();
             });
           })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
             syncOrdersFromSupabase().then(() => {
               checkAndNotifyNewMerchantOrders();
-              if (state.customerTab === 'orders' || state.mode === 'merchant' || state.mode === 'admin') renderView();
+              if (state.customerTab === 'orders' || state.mode === 'merchant' || state.mode === 'admin') renderViewIfNotEditing();
               if (state.activeChatOrderId) openChatModal(state.activeChatOrderId, state.activeChatRole);
             });
           })
