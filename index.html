@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#EA1D2C" />
-  <title>NaPorta • Delivery (v9)</title>
+  <title>NaPorta • Delivery (V Final)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23EA1D2C'/%3E%3Cpath d='M18 50V26a14 14 0 0 1 28 0v24' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='13' y1='50' x2='51' y2='50' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='39' cy='35' r='3.5' fill='%23FFFFFF'/%3E%3C/svg%3E" />
 
   <!-- Fonte Inter -->
@@ -652,6 +652,7 @@
         complement: ''
       },
       checkout: {
+        deliveryType: 'delivery',
         paymentMethod: 'pix',
         cardType: 'Crédito',
         cardBrand: 'Visa',
@@ -660,6 +661,13 @@
         couponCode: '',
         appliedCoupon: ''
       },
+      popupAdsConfig: {
+        enabled: false,
+        probability: 50,
+        ads: []
+      },
+      popupAdChecked: false,
+      chatPollTimer: null,
       marmitexDraft: {},
       productDetailDraft: null,
       activeChatOrderId: null,
@@ -789,9 +797,16 @@
 
     function trimRecentOrders() {
       state.orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      if (state.orders.length > MAX_RECENT_ORDERS) {
-        state.orders = state.orders.slice(0, MAX_RECENT_ORDERS);
-      }
+      const nowMs = Date.now();
+      const thirtyFiveDaysMs = 35 * 24 * 60 * 60 * 1000;
+      const creditOrders = state.orders.filter(o =>
+        (o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal')) &&
+        (nowMs - new Date(o.createdAt || nowMs).getTime()) <= thirtyFiveDaysMs
+      );
+      const recent = state.orders.slice(0, MAX_RECENT_ORDERS);
+      const mergedMap = new Map();
+      [...recent, ...creditOrders].forEach(o => mergedMap.set(o.id, o));
+      state.orders = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
     function showToast(message) {
@@ -1042,6 +1057,20 @@
         }
       } catch (e) {}
 
+      try {
+        const adsRaw = safeStorage.get('naporta_popup_ads');
+        if (adsRaw) {
+          const parsedAds = JSON.parse(adsRaw);
+          if (parsedAds && typeof parsedAds === 'object') {
+            state.popupAdsConfig = {
+              enabled: Boolean(parsedAds.enabled),
+              probability: Number.isFinite(Number(parsedAds.probability)) ? Number(parsedAds.probability) : 50,
+              ads: Array.isArray(parsedAds.ads) ? parsedAds.ads : []
+            };
+          }
+        }
+      } catch (e) {}
+
       // Lojas carregadas 100% do Supabase (sem cache local de demonstração)
     }
 
@@ -1052,6 +1081,7 @@
       safeStorage.set('naporta_cart', JSON.stringify(state.cart));
       safeStorage.set('naporta_orders', JSON.stringify(state.orders));
       safeStorage.set('naporta_delivery_info', JSON.stringify(state.deliveryInfo));
+      safeStorage.set('naporta_popup_ads', JSON.stringify(state.popupAdsConfig));
       safeStorage.remove('naporta_stores');
       safeStorage.remove('naporta_user');
     }
@@ -1715,7 +1745,8 @@
 
       openModal(`
         <div class="w-full max-w-[410px] h-[82vh] max-h-[660px] bg-graphite text-white rounded-3xl overflow-hidden shadow-2xl relative flex flex-col justify-between anim-sheet">
-          <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="absolute inset-0 w-full h-full object-cover" />
+          <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45" />
+          <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="absolute inset-0 w-full h-full object-contain" />
           <div class="absolute inset-0 bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none"></div>
 
           <!-- Topo do Story -->
@@ -1869,6 +1900,7 @@
         setupRealtimeSafe();
         renderApp();
       }
+      setTimeout(() => maybeShowStartupPopupAd(), 450);
     }
 
     async function syncCategoriesFromSupabase() {
@@ -1913,6 +1945,10 @@
               pix_key_type: s.pix_key_type || 'email',
               pix_key: s.pix_key || 'pix@naporta.com.br',
               pix_name: s.pix_name || s.name,
+              pix_mode: s.pix_mode || prev?.pix_mode || 'instant',
+              allow_pickup: s.allow_pickup !== undefined ? Boolean(s.allow_pickup) : Boolean(prev?.allow_pickup),
+              min_order_delivery: Number(s.min_order_delivery ?? prev?.min_order_delivery ?? 0),
+              credit_account: s.credit_account || prev?.credit_account || { enabled: false, closingDay: null },
               image_url: s.image_url || 'https://placehold.co/600x400/EA1D2C/FFFFFF?text=NaPorta',
               addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (prev?.addon_groups || []),
               products: prev?.products || [],
@@ -1928,7 +1964,7 @@
       } catch (e) {}
     }
 
-    async function loadStoreMenuFromSupabase(storeId) {
+    async function loadStoreMenuFromSupabase(storeId, silent = false) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store || !supabaseClient || !isUuid(storeId)) return;
 
@@ -1954,6 +1990,7 @@
             minStock: p.min_stock ?? 3,
             available: p.available !== false,
             is_marmitex: Boolean(p.is_marmitex),
+            product_type: p.product_type || (p.is_marmitex ? 'marmitex' : 'fixed'),
             image_url: p.image_url || store.image_url
           }));
         }
@@ -1963,6 +2000,7 @@
             id: g.id,
             title: g.title || g.name || 'Adicionais',
             subtitle: g.subtitle || 'Opcional',
+            productIds: Array.isArray(g.product_ids) ? g.product_ids : (Array.isArray(g.productIds) ? g.productIds : []),
             items: Array.isArray(g.items) ? g.items : []
           }));
         }
@@ -1971,7 +2009,7 @@
       } catch (e) {}
 
       state.loadingStoreMenu = false;
-      renderView();
+      if (!silent) renderView();
     }
 
     async function syncOrdersFromSupabase() {
@@ -2043,26 +2081,19 @@
     }
 
     function getSyncSignature() {
-      const storesSig = state.stores.map(s => `${s.id}:${s.is_open}:${s.approved}:${s.delivery_fee}:${s.name}`).join('|');
+      const storesSig = state.stores.map(s => `${s.id}:${s.is_open}:${s.approved}:${s.delivery_fee}:${s.name}:${s.pix_mode || 'instant'}`).join('|');
       const ordersSig = state.orders.map(o => `${o.id}:${o.status}:${o.total}`).join('|');
-      return `${storesSig}##${ordersSig}`;
+      const selStore = state.selectedStoreId ? state.stores.find(s => s.id === state.selectedStoreId) : null;
+      const prodsSig = selStore ? (selStore.products || []).map(p => `${p.id}:${p.price}:${p.available}:${p.stock}:${p.name}`).join('|') : '';
+      return `${storesSig}##${ordersSig}##${prodsSig}`;
     }
 
     function startPollingFallback() {
-      if (state.realtimePollTimer) clearInterval(state.realtimePollTimer);
-      state.realtimePollTimer = setInterval(async () => {
-        if (!supabaseClient) return;
-        const beforeSig = getSyncSignature();
-        await syncStoresFromSupabase();
-        await syncOrdersFromSupabase();
-        const afterSig = getSyncSignature();
-        if (beforeSig !== afterSig) {
-          renderViewIfNotEditing();
-        }
-        if (state.activeChatOrderId) {
-          await fetchOrderMessagesFromSupabase(state.activeChatOrderId);
-        }
-      }, 7000);
+      // Desativado: atualizações funcionam 100% sob demanda via Supabase Realtime (zero polling)
+      if (state.realtimePollTimer) {
+        clearInterval(state.realtimePollTimer);
+        state.realtimePollTimer = null;
+      }
     }
 
     function setupRealtimeSafe() {
@@ -2074,17 +2105,25 @@
       try {
         supabaseClient
           .channel('naporta-live')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, () => {
-            syncStoresFromSupabase().then(() => {
-              renderViewIfNotEditing();
-            });
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, async () => {
+            const before = getSyncSignature();
+            await syncStoresFromSupabase();
+            if (before !== getSyncSignature()) renderViewIfNotEditing();
           })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-            syncOrdersFromSupabase().then(() => {
-              checkAndNotifyNewMerchantOrders();
-              if (state.customerTab === 'orders' || state.mode === 'merchant' || state.mode === 'admin') renderViewIfNotEditing();
-              if (state.activeChatOrderId) openChatModal(state.activeChatOrderId, state.activeChatRole);
-            });
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, async () => {
+            if (state.mode === 'customer' && state.selectedStoreId && isUuid(state.selectedStoreId)) {
+              const before = getSyncSignature();
+              await loadStoreMenuFromSupabase(state.selectedStoreId, true);
+              if (before !== getSyncSignature()) renderViewIfNotEditing();
+            }
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async () => {
+            const before = getSyncSignature();
+            await syncOrdersFromSupabase();
+            checkAndNotifyNewMerchantOrders();
+            if (before !== getSyncSignature() && (state.customerTab === 'orders' || state.mode === 'merchant' || state.mode === 'admin')) {
+              renderViewIfNotEditing();
+            }
           })
           .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, (payload) => {
             if (state.activeChatOrderId && payload?.new?.order_id === state.activeChatOrderId) {
@@ -2238,7 +2277,7 @@
 
       if (cityStores.length === 0) {
         return `
-          <div class="p-4 pt-8 anim-fade space-y-4">
+          <div class="p-4 pt-8 space-y-4">
             <div class="bg-white rounded-3xl p-6 border border-gray-200 shadow-sm text-center space-y-3">
               <div class="w-16 h-16 rounded-2xl bg-red-50 text-brand mx-auto flex items-center justify-center">
                 <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2267,7 +2306,7 @@
       }
 
       return `
-        <div class="p-3.5 space-y-4 anim-fade">
+        <div class="p-3.5 space-y-4">
           <div class="rounded-2xl bg-brand text-white p-4 shadow-md relative overflow-hidden">
             <div class="relative z-10">
               <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
@@ -2370,7 +2409,7 @@
       const sections = Array.from(sectionsMap.entries());
 
       return `
-        <div class="anim-fade">
+        <div class="">
           <div class="relative h-36 bg-graphite overflow-hidden">
             <img src="${esc(store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" onclick="openImageZoom('${esc(store.image_url)}', '${esc(store.name)}')" class="w-full h-full object-cover opacity-80 cursor-zoom-in" />
             <div class="absolute inset-0 bg-gradient-to-t from-graphite via-graphite/50 to-transparent pointer-events-none"></div>
@@ -2423,7 +2462,9 @@
                         <div class="flex-1 min-w-0">
                           <div class="flex items-center gap-1.5 flex-wrap">
                             <h4 class="text-xs font-extrabold text-graphite">${esc(p.name)}</h4>
-                            ${p.is_marmitex ? `<span class="px-1.5 py-0.5 rounded-md bg-red-50 text-brand text-[10px] font-extrabold">50g em 50g</span>` : ''}
+                            ${p.is_marmitex || p.product_type === 'marmitex' ? `<span class="px-1.5 py-0.5 rounded-md bg-red-50 text-brand text-[10px] font-extrabold">50g em 50g</span>` : ''}
+                            ${p.product_type === 'approx_weight' ? `<span class="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-extrabold">Peso aprox.</span>` : ''}
+                            ${p.product_type === 'weighable' ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold">⚖️ Pesável</span>` : ''}
                             ${isLow ? `<span class="px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold">Restam ${stockVal}</span>` : ''}
                           </div>
                           <p class="text-[11px] text-gray-500 line-clamp-2 mt-0.5">${esc(p.description)}</p>
@@ -2499,7 +2540,10 @@
       const prod = store?.products.find(p => p.id === draft.productId);
       if (!store || !prod) return;
 
-      const groups = Array.isArray(store.addon_groups) ? store.addon_groups : [];
+      const groups = (Array.isArray(store.addon_groups) ? store.addon_groups : []).filter(g => {
+        const ids = Array.isArray(g.productIds) ? g.productIds : [];
+        return ids.length === 0 || ids.includes(prod.id);
+      });
       let addonsUnitTotal = 0;
       groups.forEach(g => {
         (g.items || []).forEach(it => {
@@ -2530,6 +2574,8 @@
               <h3 class="text-base font-black text-graphite">${esc(prod.name)}</h3>
               <p class="text-xs text-gray-500 leading-relaxed">${esc(prod.description || 'Preparado na hora com ingredientes selecionados.')}</p>
               <div class="text-sm font-black text-graphite pt-1">${formatBRL(prod.price)}</div>
+              ${prod.product_type === 'approx_weight' ? `<div class="text-[11px] font-semibold text-blue-700 bg-blue-50 rounded-xl px-2.5 py-1.5 mt-1">Peso aproximado — pode variar alguns gramas. Pagamento normal.</div>` : ''}
+              ${prod.product_type === 'weighable' ? `<div class="text-[11px] font-semibold text-amber-800 bg-amber-50 rounded-xl px-2.5 py-1.5 mt-1">⚖️ Item pesável na balança — a loja confirmará o valor exato para pagamento na entrega.</div>` : ''}
             </div>
 
             ${groups.map(g => `
@@ -2630,6 +2676,7 @@
         name: prod.name,
         price: Number((Number(prod.price || 0) + addonsUnitTotal).toFixed(2)),
         qty: draft.qty,
+        productType: prod.product_type || 'fixed',
         details: detailsParts.join(' • ')
       };
 
@@ -2651,7 +2698,7 @@
       });
 
       return `
-        <div class="p-3.5 space-y-3.5 anim-fade">
+        <div class="p-3.5 space-y-3.5">
           <h2 class="text-base font-black text-graphite">Buscar em ${esc(state.city.split(' - ')[0])}</h2>
           <input
             id="search-input-field"
@@ -2695,7 +2742,7 @@
     function renderAuthCard(subtitleNotice = '') {
       if (state.passwordRecoveryActive) {
         return `
-          <div class="p-4 pt-5 anim-fade space-y-3">
+          <div class="p-4 pt-5 space-y-3">
             <div class="bg-white rounded-3xl border border-gray-200/90 shadow-sm p-5 space-y-4">
               <div class="text-center space-y-1">
                 <div class="w-12 h-12 rounded-2xl bg-brand text-white mx-auto flex items-center justify-center shadow-md shadow-brand/25">
@@ -2728,7 +2775,7 @@
 
       const isSignup = state.authMode === 'signup';
       return `
-        <div class="p-4 pt-5 anim-fade space-y-3">
+        <div class="p-4 pt-5 space-y-3">
           ${subtitleNotice ? `
             <div class="bg-red-50 border border-brand/20 text-brand rounded-2xl px-3.5 py-2.5 text-xs font-bold text-center">
               ${esc(subtitleNotice)}
@@ -2956,7 +3003,7 @@
 
       const showPlayPrompt = shouldShowPlayStorePrompt();
       return `
-        <div class="p-3.5 space-y-3 anim-fade">
+        <div class="p-3.5 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-black text-graphite">Meus Pedidos</h2>
             <span class="text-[11px] font-bold text-gray-400">Últimos ${recentOrders.length} de ${MAX_RECENT_ORDERS}</span>
@@ -3041,9 +3088,14 @@
                       <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
                         <span class="text-[11px] font-bold text-gray-400">${o.status === 'cancelled' ? 'Pedido cancelado' : 'Chat encerrado (pedido entregue)'}</span>
                         <div class="flex items-center gap-1.5">
+                          ${o.status === 'completed' ? `
+                            <button type="button" onclick="reorderFromPastOrder('${o.id}')" class="px-3 py-1.5 rounded-xl bg-graphite hover:bg-gray-900 text-white text-[11px] font-extrabold transition">
+                              ↻ Pedir novamente
+                            </button>
+                          ` : ''}
                           ${o.status === 'completed' && !o.review ? `
                             <button type="button" onclick="openOrderReviewModal('${o.id}')" class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brandDark text-white text-[11px] font-extrabold transition">
-                              ★ Avaliar pedido
+                              ★ Avaliar
                             </button>
                           ` : ''}
                           <button type="button" onclick="openChatModal('${o.id}', 'customer')" class="px-3 py-1.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-[11px] font-extrabold transition">
@@ -3073,7 +3125,7 @@
       if (!state.user || state.passwordRecoveryActive) return renderAuthCard();
 
       return `
-        <div class="p-3.5 space-y-3.5 anim-fade">
+        <div class="p-3.5 space-y-3.5">
           <div class="bg-white rounded-2xl p-4 border border-gray-200/90 shadow-sm flex items-center gap-3">
             <div class="w-12 h-12 rounded-2xl bg-brand text-white text-lg font-black flex items-center justify-center shrink-0">
               ${esc((state.user.name || 'C')[0].toUpperCase())}
@@ -3605,11 +3657,26 @@
       if (document.getElementById('chk-change')) state.checkout.changeFor = getVal('chk-change');
     }
 
+    function setCheckoutDeliveryType(dtype) {
+      saveCheckoutDraftInputs();
+      state.checkout.deliveryType = dtype;
+      openCheckoutModal();
+    }
+
     function openCheckoutModal() {
       if (state.cart.length === 0) return;
       const store = state.stores.find(s => s.id === state.cart[0].storeId);
+      if (!store?.allow_pickup) state.checkout.deliveryType = 'delivery';
+      const isPickup = state.checkout.deliveryType === 'pickup';
+      const hasWeighable = state.cart.some(i => i.productType === 'weighable');
+      const isPixDelivery = store?.pix_mode === 'delivery' || hasWeighable;
+      const creditEnabled = Boolean(store?.credit_account?.enabled);
+      if (state.checkout.paymentMethod === 'credit' && !creditEnabled) state.checkout.paymentMethod = 'pix';
       const pm = state.checkout.paymentMethod;
-      const totals = calculateCartTotals(store, state.cart, pm, state.checkout.cardType, state.checkout.appliedCoupon);
+      const storeForCalc = isPickup ? { ...store, delivery_fee: 0 } : store;
+      const totals = calculateCartTotals(storeForCalc, state.cart, pm, state.checkout.cardType, state.checkout.appliedCoupon);
+      const minOrderDelivery = Number(store?.min_order_delivery || 0);
+      const missingMinDelivery = (!isPickup && minOrderDelivery > 0 && totals.subtotal < minOrderDelivery) ? Number((minOrderDelivery - totals.subtotal).toFixed(2)) : 0;
       const pd = getStorePaymentDiscount(store);
       const brands = ['Visa', 'Mastercard', 'Elo', 'Hipercard'];
 
@@ -3628,20 +3695,33 @@
           </div>
 
           <form onsubmit="submitFinalOrder(event)" class="p-4 overflow-y-auto flex-1 space-y-4">
+            ${store?.allow_pickup ? `
+              <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl">
+                <button type="button" onclick="setCheckoutDeliveryType('delivery')" class="py-2 rounded-xl text-xs font-extrabold transition ${!isPickup ? 'bg-white text-brand shadow-xs' : 'text-gray-500'}">🛵 Entrega</button>
+                <button type="button" onclick="setCheckoutDeliveryType('pickup')" class="py-2 rounded-xl text-xs font-extrabold transition ${isPickup ? 'bg-white text-brand shadow-xs' : 'text-gray-500'}">🏪 Retirada (Grátis)</button>
+              </div>
+            ` : ''}
+
             <div class="space-y-2">
-              <div class="text-[11px] font-black uppercase tracking-wider text-gray-400">Dados de Entrega (${esc(state.city)})</div>
+              <div class="text-[11px] font-black uppercase tracking-wider text-gray-400">${isPickup ? 'Seus Dados para Retirada no Balcão' : `Dados de Entrega (${esc(state.city)})`}</div>
               <div class="grid grid-cols-2 gap-2">
                 <input id="chk-name" required value="${esc(state.deliveryInfo.name || state.user?.name || '')}" placeholder="Seu nome *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
                 <input id="chk-phone" required value="${esc(state.deliveryInfo.phone)}" placeholder="WhatsApp *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
               </div>
-              <div class="grid grid-cols-3 gap-2">
-                <input id="chk-street" required value="${esc(state.deliveryInfo.street)}" placeholder="Rua / Avenida *" class="col-span-2 px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
-                <input id="chk-number" required value="${esc(state.deliveryInfo.number)}" placeholder="Nº *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <input id="chk-neighborhood" required value="${esc(state.deliveryInfo.neighborhood)}" placeholder="Bairro *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
-                <input id="chk-complement" value="${esc(state.deliveryInfo.complement)}" placeholder="Complemento / Ref." class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
-              </div>
+              ${isPickup ? `
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] font-bold text-emerald-800">
+                  🏪 Você retirará o pedido diretamente no balcão da ${esc(store?.name)} sem taxa de entrega.
+                </div>
+              ` : `
+                <div class="grid grid-cols-3 gap-2">
+                  <input id="chk-street" required value="${esc(state.deliveryInfo.street)}" placeholder="Rua / Avenida *" class="col-span-2 px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
+                  <input id="chk-number" required value="${esc(state.deliveryInfo.number)}" placeholder="Nº *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="chk-neighborhood" required value="${esc(state.deliveryInfo.neighborhood)}" placeholder="Bairro *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
+                  <input id="chk-complement" value="${esc(state.deliveryInfo.complement)}" placeholder="Complemento / Ref." class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
+                </div>
+              `}
             </div>
 
             <!-- Cupom de desconto -->
@@ -3668,10 +3748,10 @@
               }">
                 <div>
                   <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-xs font-extrabold text-graphite">Pix direto para o lojista</span>
+                    <span class="text-xs font-extrabold text-graphite">${isPixDelivery ? 'Pix na entrega (maquininha)' : 'Pix direto para o lojista'}</span>
                     ${pixHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF</span>` : ''}
                   </div>
-                  <div class="text-[10px] text-gray-500">Gera QR Code e Copia e Cola já com desconto</div>
+                  <div class="text-[10px] text-gray-500">${isPixDelivery ? 'Você paga via Pix diretamente ao entregador' : 'Gera QR Code e Copia e Cola já com desconto'}</div>
                 </div>
                 <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'pix' ? 'border-brand' : 'border-gray-300'}">
                   ${pm === 'pix' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
@@ -3740,6 +3820,32 @@
                 ` : ''}
               </div>
 
+              ${creditEnabled ? `
+                <button type="button" onclick="setCheckoutPayment('credit')" class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition ${
+                  pm === 'credit' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'
+                }">
+                  <div>
+                    <div class="text-xs font-extrabold text-graphite">Conta Mensal (Anotar)</div>
+                    <div class="text-[10px] text-gray-500">Apenas para clientes já cadastrados na loja — sujeito à aprovação</div>
+                  </div>
+                  <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'credit' ? 'border-brand' : 'border-gray-300'}">
+                    ${pm === 'credit' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
+                  </span>
+                </button>
+              ` : ''}
+
+              ${hasWeighable ? `
+                <div class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] font-bold text-amber-800">
+                  ⚖️ Este pedido tem itens pesáveis. A loja confirmará o valor exato na balança para pagamento na entrega.
+                </div>
+              ` : ''}
+
+              ${missingMinDelivery > 0 ? `
+                <div class="bg-red-50 border border-brand/25 rounded-xl px-3 py-2 text-[11px] font-bold text-brand">
+                  Pedido mínimo para entrega nesta loja é ${formatBRL(minOrderDelivery)}. Adicione mais ${formatBRL(missingMinDelivery)} em produtos${store?.allow_pickup ? ' ou escolha Retirada no balcão' : ''}.
+                </div>
+              ` : ''}
+
               ${totals.paymentDiscountMissingMin > 0 ? `
                 <div class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
                   Adicione mais ${formatBRL(totals.paymentDiscountMissingMin)} em produtos para liberar ${totals.paymentDiscountPercent}% OFF no ${esc(totals.paymentDiscountMethodLabel)}.
@@ -3764,8 +3870,8 @@
               </div>
             </div>
 
-            <button type="submit" class="w-full py-3.5 rounded-2xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-lg shadow-brand/25 transition">
-              Confirmar Pedido • ${formatBRL(totals.total)}
+            <button type="submit" ${missingMinDelivery > 0 ? 'disabled' : ''} class="w-full py-3.5 rounded-2xl bg-brand hover:bg-brandDark disabled:opacity-50 text-white text-xs font-extrabold shadow-lg shadow-brand/25 transition">
+              ${missingMinDelivery > 0 ? `Faltam ${formatBRL(missingMinDelivery)} p/ entrega` : `Confirmar Pedido • ${formatBRL(totals.total)}`}
             </button>
           </form>
         </div>
@@ -3823,7 +3929,15 @@
         return;
       }
 
-      const totals = calculateCartTotals(store, state.cart, state.checkout.paymentMethod, state.checkout.cardType, state.checkout.appliedCoupon);
+      const isPickup = Boolean(store.allow_pickup) && state.checkout.deliveryType === 'pickup';
+      const hasWeighable = state.cart.some(i => i.productType === 'weighable');
+      const isPixDelivery = store.pix_mode === 'delivery' || hasWeighable;
+      const storeForCalc = isPickup ? { ...store, delivery_fee: 0 } : store;
+      const totals = calculateCartTotals(storeForCalc, state.cart, state.checkout.paymentMethod, state.checkout.cardType, state.checkout.appliedCoupon);
+      if (!isPickup && Number(store.min_order_delivery || 0) > 0 && totals.subtotal < Number(store.min_order_delivery || 0)) {
+        showToast(`Pedido mínimo para entrega é ${formatBRL(store.min_order_delivery)}.`);
+        return;
+      }
       const fee = totals.finalFee;
       const total = totals.total;
       const discountParts = [];
@@ -3833,17 +3947,27 @@
       const code = 'NP-' + Math.floor(1000 + Math.random() * 9000);
 
       const d = state.deliveryInfo;
-      const fullAddress = `${d.street || ''}, ${d.number || ''} - ${d.neighborhood || ''}${d.complement ? ` (${d.complement})` : ''} • ${state.city}`;
+      const phoneTag = d.phone ? ` • Tel: ${d.phone}` : '';
+      const fullAddress = isPickup
+        ? `Retirada no balcão • ${d.name || state.user?.name || 'Cliente'}${phoneTag}`
+        : `${d.street || ''}, ${d.number || ''} - ${d.neighborhood || ''}${d.complement ? ` (${d.complement})` : ''} • ${state.city} • ${d.name || state.user?.name || 'Cliente'}${phoneTag}`;
 
       let paymentLabel = 'Pix direto';
       let pixCode = '';
       if (state.checkout.paymentMethod === 'pix') {
-        paymentLabel = 'Pix direto';
-        const pixCheck = validateAndFormatPixKey(store.pix_key, store.pix_key_type || 'email');
-        const finalKey = pixCheck.valid ? pixCheck.formatted : store.pix_key;
-        pixCode = generatePixPayload(finalKey, store.pix_name || store.name, state.city, total, code);
+        if (isPixDelivery) {
+          paymentLabel = 'Pix na entrega (maquininha)';
+          pixCode = '';
+        } else {
+          paymentLabel = 'Pix direto';
+          const pixCheck = validateAndFormatPixKey(store.pix_key, store.pix_key_type || 'email');
+          const finalKey = pixCheck.valid ? pixCheck.formatted : store.pix_key;
+          pixCode = generatePixPayload(finalKey, store.pix_name || store.name, state.city, total, code);
+        }
       } else if (state.checkout.paymentMethod === 'card') {
         paymentLabel = `Cartão (${state.checkout.cardType} • ${state.checkout.cardBrand})`;
+      } else if (state.checkout.paymentMethod === 'credit') {
+        paymentLabel = 'Conta Mensal (Anotar)';
       } else {
         paymentLabel = state.checkout.noChange
           ? 'Dinheiro (sem troco)'
@@ -3873,7 +3997,7 @@
       });
 
       let createdId = 'ord-' + Date.now();
-      const itemsPayload = state.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price, details: i.details || '' }));
+      const itemsPayload = state.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price, productType: i.productType || 'fixed', details: i.details || '' }));
 
       if (supabaseClient && isUuid(store.id)) {
         const { data, error: orderErr } = await supabaseClient
@@ -3911,6 +4035,10 @@
         cancelReason: '',
         review: null,
         deliveryAddress: fullAddress,
+        customerName: d.name || state.user?.name || 'Cliente',
+        customerPhone: d.phone || '',
+        paymentMethod: state.checkout.paymentMethod,
+        hasWeighable,
         paymentLabel,
         pixCode,
         createdAt: new Date().toISOString(),
@@ -3984,7 +4112,11 @@
           if (order) {
             order.messages = data.map(m => ({
               id: m.id,
-              sender: m.content?.startsWith('📞') ? 'system' : (m.sender_id === state.user?.id ? 'customer' : 'merchant'),
+              sender: m.content?.startsWith('📞')
+                ? 'system'
+                : (m.sender_role === 'customer' || m.sender_role === 'merchant'
+                    ? m.sender_role
+                    : (m.sender_id && state.user?.id && String(m.sender_id) === String(state.user.id) ? state.activeChatRole : (state.activeChatRole === 'customer' ? 'merchant' : 'customer'))),
               type: m.content?.startsWith('📞') ? 'call' : 'text',
               content: m.content,
               created_at: m.created_at
@@ -4077,7 +4209,22 @@
       renderChatMessages(order);
 
       if (supabaseClient && isUuid(orderId)) {
-        try { await supabaseClient.from('messages').insert({ order_id: orderId, content: text }); } catch (e) {}
+        try {
+          const payload = { order_id: orderId, content: text, sender_role: role };
+          if (state.user?.id && isUuid(state.user.id)) payload.sender_id = state.user.id;
+          let { error } = await supabaseClient.from('messages').insert(payload);
+          if (error && (String(error.message || '').includes('column') || error.code === '42703' || error.code === 'PGRST204')) {
+            const fallbackPayload = { order_id: orderId, content: text };
+            if (state.user?.id && isUuid(state.user.id)) fallbackPayload.sender_id = state.user.id;
+            const retry = await supabaseClient.from('messages').insert(fallbackPayload);
+            error = retry.error;
+          }
+          if (error) {
+            showToast('Erro ao enviar mensagem: ' + (error.message || 'verifique RLS da tabela messages'));
+          }
+        } catch (e) {
+          showToast('Falha de conexão ao enviar mensagem.');
+        }
       }
     }
 
@@ -4119,16 +4266,26 @@
 
       updateCallUI('Gerando token seguro...');
 
+      let tokenConnected = false;
       try {
         const channelName = `naporta-${String(orderId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
         const resp = await fetch(AGORA_TOKEN_ENDPOINT, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
-          body: JSON.stringify({ channelName, uid: 0 })
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          },
+          body: JSON.stringify({ channelName, uid: 0 }),
+          signal: controller.signal
         });
+        clearTimeout(timeoutId);
         const data = await resp.json();
 
         if (window.AgoraRTC && data?.token) {
+          tokenConnected = true;
           state.agoraClient = window.AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
           await state.agoraClient.join(data.appId || AGORA_APP_ID, channelName, data.token, 0);
           try {
@@ -4140,7 +4297,18 @@
             if (mediaType === 'audio') user.audioTrack?.play();
           });
         }
-      } catch (e) {}
+      } catch (e) {
+        const el = document.getElementById('voice-status-text');
+        if (el) el.textContent = 'Servidor de voz indisponível (tente o chat ou WhatsApp)';
+        showToast('Servidor de chamada de voz não respondeu em 5s.');
+        return;
+      }
+
+      if (!tokenConnected) {
+        const el = document.getElementById('voice-status-text');
+        if (el) el.textContent = 'Não foi possível gerar o token de voz.';
+        return;
+      }
 
       if (state.callInterval) clearInterval(state.callInterval);
       state.callInterval = setInterval(() => {
@@ -4205,7 +4373,7 @@
     function renderMerchantPanel() {
       if (!state.merchantAuthenticated) {
         return `
-          <div class="p-4 pt-6 anim-fade">
+          <div class="p-4 pt-6">
             <div class="bg-white rounded-3xl border border-gray-200 p-5 shadow-sm space-y-4">
               <div class="space-y-1">
                 <span class="inline-block px-2 py-0.5 rounded-md bg-red-50 text-brand text-[10px] font-black uppercase">Área do Parceiro</span>
@@ -4243,7 +4411,9 @@
       const lowStockProducts = (store.products || []).filter(p => !p.is_marmitex && (p.stock ?? 12) <= (p.minStock ?? 3));
 
       let content = '';
-      if (state.merchantTab === 'menu') {
+      if (state.merchantTab === 'credit') {
+        content = renderMerchantCreditTab(store);
+      } else if (state.merchantTab === 'menu') {
         content = `
           <div class="space-y-3">
             ${lowStockProducts.length > 0 ? `
@@ -4257,6 +4427,12 @@
               <div class="text-xs font-black text-graphite">Novo Produto na Loja</div>
               <input id="np-name" required placeholder="Nome do produto (ex: Pizza Pepperoni)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
               <input id="np-section" placeholder="Setor / Seção (ex: Pizzas, Bebidas, Sobremesas)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
+              <select id="np-type" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
+                <option value="fixed">Preço fixo (padrão)</option>
+                <option value="approx_weight">Peso aproximado (aviso no item, Pix normal)</option>
+                <option value="weighable">Pesável na balança (valor confirmado na entrega)</option>
+                <option value="marmitex">Montável de 50g em 50g (Marmitex)</option>
+              </select>
               <div class="grid grid-cols-3 gap-2">
                 <input id="np-price" type="number" step="0.01" min="0.50" required placeholder="Preço R$" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
                 <input id="np-stock" type="number" min="0" value="15" required placeholder="Estoque" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
@@ -4330,6 +4506,19 @@
               <p class="text-[11px] text-gray-500">Aparece automaticamente na tela de detalhes dos produtos da sua loja.</p>
               <input id="ag-title" required placeholder="Nome do grupo (ex: Bebidas, Bordas, Descartáveis)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
               <textarea id="ag-items" required rows="3" placeholder="Um item por linha no formato: Nome | Preço&#10;Ex:&#10;Coca-Cola Lata 350ml | 6.50&#10;Talheres descartáveis | 0" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand resize-none"></textarea>
+              ${(store.products || []).length > 0 ? `
+                <div class="bg-surface rounded-xl p-2.5 space-y-1.5">
+                  <div class="text-[10px] font-black uppercase text-gray-500">Aplicar em quais produtos? (deixe vazio p/ todos)</div>
+                  <div class="max-h-28 overflow-y-auto space-y-1">
+                    ${(store.products || []).map(p => `
+                      <label class="flex items-center gap-2 text-[11px] font-semibold text-graphite cursor-pointer">
+                        <input type="checkbox" name="ag-prod-ids" value="${p.id}" class="w-3.5 h-3.5 accent-brand" />
+                        <span class="truncate">${esc(p.name)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : ''}
               <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">
                 + Salvar Grupo de Adicionais
               </button>
@@ -4387,8 +4576,21 @@
               <input id="m-freight-eta" type="text" required value="${esc(store.eta || '25-40 min')}" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs text-graphite outline-none focus:bg-white focus:border-brand" />
             </div>
 
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Pedido mínimo para entrega R$ (0 = sem mínimo)</label>
+              <input id="m-freight-min" type="number" step="1" min="0" value="${Number(store.min_order_delivery || 0)}" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-extrabold text-graphite outline-none focus:bg-white focus:border-brand" />
+            </div>
+
+            <label class="flex items-center justify-between gap-3 bg-surface border border-gray-200/80 rounded-xl px-3 py-2.5 cursor-pointer">
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-graphite">Permitir Retirada no Balcão</div>
+                <div class="text-[10px] text-gray-500">Cliente pode escolher buscar na loja com frete grátis.</div>
+              </div>
+              <input id="m-allow-pickup" type="checkbox" ${store.allow_pickup ? 'checked' : ''} class="w-4 h-4 accent-brand shrink-0" />
+            </label>
+
             <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
-              Salvar Valor do Frete
+              Salvar Configurações de Entrega
             </button>
           </form>
         `;
@@ -4403,6 +4605,13 @@
         content = `
           <form onsubmit="saveMerchantPix(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
             <div class="text-xs font-black text-graphite">Chave Pix Própria (Padrão Banco Central)</div>
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Como deseja receber o Pix?</label>
+              <select id="m-pix-mode" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
+                <option value="instant" ${(store.pix_mode || 'instant') === 'instant' ? 'selected' : ''}>Pix na hora (QR Code / Copia e Cola no app)</option>
+                <option value="delivery" ${store.pix_mode === 'delivery' ? 'selected' : ''}>Pix na entrega (na maquininha do entregador)</option>
+              </select>
+            </div>
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Tipo de Chave</label>
               <select id="m-pix-type" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
@@ -4694,6 +4903,14 @@
                         ${o.status === 'pending' ? 'Recusar' : 'Cancelar'}
                       </button>
                     ` : ''}
+                    ${!isDone && (o.hasWeighable || (o.items || []).some(it => it.productType === 'weighable')) ? `
+                      <button type="button" onclick="openWeighableAdjustModal('${o.id}')" class="px-2.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-extrabold" title="Atualizar valor da balança">
+                        ⚖️
+                      </button>
+                    ` : ''}
+                    <button type="button" onclick="openOrderWhatsApp('${o.id}')" class="px-2.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-extrabold" title="Chamar cliente no WhatsApp">
+                      Whats
+                    </button>
                     <button type="button" onclick="openChatModal('${o.id}', 'merchant')" class="px-3 py-2 rounded-xl ${isDone ? 'bg-surface text-graphite border border-gray-200' : 'bg-graphite text-white'} text-xs font-extrabold">
                       ${isDone ? 'Histórico' : 'Chat'}
                     </button>
@@ -4704,7 +4921,7 @@
       }
 
       return `
-        <div class="p-3.5 space-y-3 anim-fade">
+        <div class="p-3.5 space-y-3">
           <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center justify-between gap-2">
             <div class="min-w-0">
               <div class="text-xs font-black text-graphite truncate">${esc(store.name)}</div>
@@ -4723,12 +4940,15 @@
             </div>
           </div>
 
+          ${renderMerchantDailySummary(store)}
+
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             ${[
               { id: 'orders', label: 'Pedidos' },
+              { id: 'credit', label: 'Caderneta' },
               { id: 'menu', label: 'Produtos & Estoque' },
               { id: 'addons', label: 'Adicionais' },
-              { id: 'freight', label: 'Frete' },
+              { id: 'freight', label: 'Frete / Retirada' },
               { id: 'promos', label: 'Cupons / Descontos' },
               { id: 'pix', label: 'Pix' },
               { id: 'hours', label: 'Horário' },
@@ -4825,20 +5045,29 @@
         return;
       }
 
+      const checkedProds = Array.from(document.querySelectorAll('input[name="ag-prod-ids"]:checked')).map(el => el.value);
       let groupId = 'ag-' + Date.now();
       if (supabaseClient && isUuid(store.id)) {
         try {
-          const { data } = await supabaseClient
+          let { data, error } = await supabaseClient
             .from('addon_groups')
-            .insert({ store_id: store.id, title, subtitle: 'Opcional', items })
+            .insert({ store_id: store.id, title, subtitle: 'Opcional', items, product_ids: checkedProds })
             .select()
             .single();
+          if (error) {
+            const retry = await supabaseClient
+              .from('addon_groups')
+              .insert({ store_id: store.id, title, subtitle: 'Opcional', items })
+              .select()
+              .single();
+            data = retry.data;
+          }
           if (data?.id) groupId = data.id;
         } catch (e) {}
       }
 
       store.addon_groups = store.addon_groups || [];
-      store.addon_groups.push({ id: groupId, title, subtitle: 'Opcional', items });
+      store.addon_groups.push({ id: groupId, title, subtitle: 'Opcional', productIds: checkedProds, items });
       persistLocalState();
       renderView();
       showToast(`Grupo "${title}" salvo!`);
@@ -4865,12 +5094,19 @@
       const fee = Number.isFinite(rawFee) && rawFee >= 0 ? Number(rawFee.toFixed(2)) : 0;
       const eta = (document.getElementById('m-freight-eta')?.value || '').trim() || '25-40 min';
 
+      const minOrderDelivery = Math.max(0, parseFloat(String(document.getElementById('m-freight-min')?.value || '0').replace(',', '.')) || 0);
+      const allowPickup = Boolean(document.getElementById('m-allow-pickup')?.checked);
       store.delivery_fee = fee;
       store.eta = eta;
+      store.min_order_delivery = minOrderDelivery;
+      store.allow_pickup = allowPickup;
       persistLocalState();
 
       if (supabaseClient && isUuid(store.id)) {
-        try { await supabaseClient.from('stores').update({ delivery_fee: fee, eta }).eq('id', store.id); } catch (e) {}
+        try {
+          const { error } = await supabaseClient.from('stores').update({ delivery_fee: fee, eta, min_order_delivery: minOrderDelivery, allow_pickup: allowPickup }).eq('id', store.id);
+          if (error) await supabaseClient.from('stores').update({ delivery_fee: fee, eta }).eq('id', store.id);
+        } catch (e) {}
       }
       renderView();
       showToast(fee === 0 ? 'Frete atualizado para Entrega Grátis!' : `Frete atualizado para ${formatBRL(fee)}!`);
@@ -4883,6 +5119,8 @@
 
       const name = document.getElementById('np-name').value.trim();
       const section = (document.getElementById('np-section')?.value || '').trim() || 'Cardápio';
+      const productType = document.getElementById('np-type')?.value || 'fixed';
+      const isMarmitex = productType === 'marmitex';
       const price = parseFloat(document.getElementById('np-price').value) || 0;
       const stock = parseInt(document.getElementById('np-stock').value, 10) || 0;
       const minStock = parseInt(document.getElementById('np-min').value, 10) || 3;
@@ -4903,7 +5141,8 @@
               stock,
               min_stock: minStock,
               available: stock > 0,
-              is_marmitex: false,
+              is_marmitex: isMarmitex,
+              product_type: productType,
               image_url: imageUrl
             })
             .select()
@@ -4919,7 +5158,7 @@
                 description: desc,
                 price,
                 available: stock > 0,
-                is_marmitex: false,
+                is_marmitex: isMarmitex,
                 image_url: imageUrl
               })
               .select()
@@ -4949,7 +5188,8 @@
         stock,
         minStock,
         available: stock > 0,
-        is_marmitex: false,
+        is_marmitex: isMarmitex,
+        product_type: productType,
         image_url: imageUrl
       });
       persistLocalState();
@@ -5367,13 +5607,18 @@
       const check = validateAndFormatPixKey(keyVal, typeVal);
       if (!check.valid) { showToast(check.error || 'Chave Pix inválida.'); return; }
 
+      const pixMode = document.getElementById('m-pix-mode')?.value || 'instant';
+      store.pix_mode = pixMode;
       store.pix_key_type = check.type;
       store.pix_key = check.formatted;
       if (nameVal) store.pix_name = normalizeAscii(nameVal, 25);
       persistLocalState();
 
       if (supabaseClient && isUuid(store.id)) {
-        try { await supabaseClient.from('stores').update({ pix_key: store.pix_key, pix_name: store.pix_name }).eq('id', store.id); } catch (e) {}
+        try {
+          const { error } = await supabaseClient.from('stores').update({ pix_key: store.pix_key, pix_name: store.pix_name, pix_mode: pixMode }).eq('id', store.id);
+          if (error) await supabaseClient.from('stores').update({ pix_key: store.pix_key, pix_name: store.pix_name }).eq('id', store.id);
+        } catch (e) {}
       }
       renderView();
       showToast('Chave Pix da loja salva com sucesso!');
@@ -5421,7 +5666,7 @@
     function renderAdminPanel() {
       if (!state.adminAuthenticated) {
         return `
-          <div class="p-4 pt-6 anim-fade">
+          <div class="p-4 pt-6">
             <div class="bg-white rounded-3xl border border-gray-200 p-5 shadow-sm space-y-4">
               <div class="space-y-1">
                 <span class="inline-block px-2 py-0.5 rounded-md bg-graphite text-white text-[10px] font-black uppercase">Acesso Administrativo</span>
@@ -5451,7 +5696,9 @@
       const selectableCategories = state.categories.filter(c => c !== 'Todos');
 
       let tabContent = '';
-      if (state.adminTab === 'categories') {
+      if (state.adminTab === 'ads') {
+        tabContent = renderAdminPopupAdsTab();
+      } else if (state.adminTab === 'categories') {
         tabContent = `
           <div class="space-y-3">
             <form onsubmit="addAdminCategory(event)" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
@@ -5559,7 +5806,7 @@
       }
 
       return `
-        <div class="p-3.5 space-y-3.5 anim-fade">
+        <div class="p-3.5 space-y-3.5">
           <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center justify-between gap-2">
             <div>
               <div class="text-xs font-black text-graphite">Super Admin • NaPorta</div>
@@ -5571,6 +5818,7 @@
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             ${[
               { id: 'overview', label: 'Lojas & Resumo' },
+              { id: 'ads', label: 'Anúncios Pop-up' },
               { id: 'categories', label: 'Categorias' },
               { id: 'new_store', label: '+ Nova Loja' }
             ].map(t => `
@@ -5770,6 +6018,10 @@
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Cidade</label>
               <input id="adm-edit-city" required value="${esc(s.city || state.city)}" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Dia de fechamento da Caderneta (1 a 28 — deixe vazio p/ liberar escolha)</label>
+              <input id="adm-edit-closing-day" type="number" min="1" max="28" value="${s.credit_account?.closingDay || ''}" placeholder="Ex: 15" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+            </div>
             <div class="flex gap-2 pt-1">
               <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-surface text-graphite text-xs font-bold">Cancelar</button>
               <button type="submit" class="flex-1 py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">Salvar Loja</button>
@@ -5793,6 +6045,9 @@
       if (subtitle) s.subtitle = subtitle;
       if (city) s.city = city;
       if (image_url) s.image_url = image_url;
+      const closingRaw = (document.getElementById('adm-edit-closing-day')?.value || '').trim();
+      const closingNum = closingRaw ? Math.max(1, Math.min(28, parseInt(closingRaw, 10))) : null;
+      s.credit_account = { ...(s.credit_account || { enabled: false }), closingDay: closingNum };
 
       persistLocalState();
       if (supabaseClient && isUuid(s.id)) {
@@ -5863,6 +6118,10 @@
     }
 
     function closeModal() {
+      if (state.chatPollTimer) {
+        clearInterval(state.chatPollTimer);
+        state.chatPollTimer = null;
+      }
       const root = document.getElementById('modal-root');
       if (!root) return;
       root.classList.add('hidden');
@@ -5875,6 +6134,377 @@
         closeModal();
       }
     });
+
+
+    // =========================================================================
+    // 16. NOVOS RECURSOS V FINAL (CADERNETA, BALANÇA, POP-UP ADS, REORDER, WHATSAPP)
+    // =========================================================================
+    function renderMerchantDailySummary(store) {
+      const todayKey = new Date().toLocaleDateString('pt-BR');
+      const todayOrders = state.orders.filter(o =>
+        o.storeId === store.id &&
+        o.status !== 'cancelled' &&
+        new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR') === todayKey
+      );
+      const creditTotal = todayOrders
+        .filter(o => o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal'))
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+      const normalTotal = todayOrders
+        .filter(o => !(o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal')))
+        .reduce((s, o) => s + Number(o.total || 0), 0);
+
+      return `
+        <div class="bg-white rounded-2xl px-3.5 py-2.5 border border-gray-200 flex items-center justify-between gap-2 text-[11px]">
+          <span class="font-extrabold text-graphite">Hoje: ${todayOrders.length} ${todayOrders.length === 1 ? 'pedido' : 'pedidos'}</span>
+          <div class="flex items-center gap-2">
+            <span class="font-black text-brand">${formatBRL(normalTotal)}</span>
+            ${creditTotal > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 font-extrabold text-[10px]">Caderneta: ${formatBRL(creditTotal)}</span>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function getCreditCycleRange(closingDay) {
+      const day = Math.max(1, Math.min(28, Number(closingDay || 1)));
+      const now = new Date();
+      let start, end;
+      if (now.getDate() >= day) {
+        start = new Date(now.getFullYear(), now.getMonth(), day, 0, 0, 0);
+        end = new Date(now.getFullYear(), now.getMonth() + 1, day, 23, 59, 59);
+      } else {
+        start = new Date(now.getFullYear(), now.getMonth() - 1, day, 0, 0, 0);
+        end = new Date(now.getFullYear(), now.getMonth(), day, 23, 59, 59);
+      }
+      return { start, end };
+    }
+
+    function renderMerchantCreditTab(store) {
+      const ca = store.credit_account || { enabled: false, closingDay: null };
+      const closingDay = ca.closingDay;
+      const cycle = getCreditCycleRange(closingDay || 1);
+      const cycleOrders = state.orders.filter(o => {
+        if (o.storeId !== store.id || o.status === 'cancelled') return false;
+        const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
+        if (!isCredit) return false;
+        const t = new Date(o.createdAt || Date.now()).getTime();
+        return t >= cycle.start.getTime() && t <= cycle.end.getTime();
+      });
+
+      const cycleTotal = cycleOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+      const byCustomer = new Map();
+      cycleOrders.forEach(o => {
+        const key = (o.customerName || o.deliveryAddress?.split('•').slice(-2, -1)[0] || 'Cliente').trim();
+        byCustomer.set(key, (byCustomer.get(key) || 0) + Number(o.total || 0));
+      });
+
+      return `
+        <div class="space-y-3">
+          <form onsubmit="saveMerchantCreditSettings(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-xs font-black text-graphite">Conta Mensal / Caderneta (Anotar)</div>
+                <p class="text-[11px] text-gray-500 mt-0.5">Quando ativada, libera a opção "Conta Mensal (Anotar)" no checkout da sua loja.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="cr-enabled" type="checkbox" ${ca.enabled ? 'checked' : ''} class="sr-only peer" />
+                <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-brand after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+              </label>
+            </div>
+
+            ${closingDay ? `
+              <div class="bg-surface border border-gray-200 rounded-xl px-3 py-2 text-[11px] text-graphite">
+                🔒 Dia de fechamento travado no <strong>dia ${closingDay}</strong> de cada mês. Para alterar, solicite ao Super Admin.
+              </div>
+            ` : `
+              <div>
+                <label class="block text-[10px] font-bold text-gray-500 mb-1">Escolha o dia de fechamento mensal (1 a 28)</label>
+                <input id="cr-closing-day" type="number" min="1" max="28" value="15" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-extrabold outline-none focus:bg-white focus:border-brand" />
+                <div class="text-[10px] text-gray-400 mt-1">Após salvar, o dia fica travado para evitar erros no fechamento.</div>
+              </div>
+            `}
+
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold">
+              Salvar Configuração da Caderneta
+            </button>
+          </form>
+
+          <div class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="text-xs font-black text-graphite">Ciclo Atual (30 dias)</div>
+                <div class="text-[10px] text-gray-500">${cycle.start.toLocaleDateString('pt-BR')} até ${cycle.end.toLocaleDateString('pt-BR')}</div>
+              </div>
+              <span class="text-sm font-black text-brand">${formatBRL(cycleTotal)}</span>
+            </div>
+
+            ${byCustomer.size > 0 ? `
+              <div class="bg-surface rounded-xl p-2.5 space-y-1">
+                <div class="text-[10px] font-black uppercase text-gray-400">Total por cliente no ciclo</div>
+                ${Array.from(byCustomer.entries()).map(([cname, cval]) => `
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-bold text-graphite truncate">${esc(cname)}</span>
+                    <span class="font-black text-brand shrink-0">${formatBRL(cval)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            ${cycleOrders.length === 0
+              ? `<div class="text-center text-xs text-gray-400 py-3">Nenhum pedido anotado neste ciclo.</div>`
+              : cycleOrders.map(o => `
+                <div class="bg-surface rounded-xl p-2.5 text-[11px] space-y-1 border border-gray-200/70">
+                  <div class="flex justify-between font-extrabold text-graphite">
+                    <span>${esc(o.code)} • ${esc(o.customerName || 'Cliente')}</span>
+                    <span class="text-brand">${formatBRL(o.total)}</span>
+                  </div>
+                  <div class="text-[10px] text-gray-500">${new Date(o.createdAt).toLocaleDateString('pt-BR')} • ${(o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ')}</div>
+                </div>
+              `).join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    async function saveMerchantCreditSettings(ev, storeId) {
+      ev.preventDefault();
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+      const enabled = Boolean(document.getElementById('cr-enabled')?.checked);
+      const existingDay = store.credit_account?.closingDay || null;
+      const inputDayEl = document.getElementById('cr-closing-day');
+      const closingDay = existingDay || (inputDayEl ? Math.max(1, Math.min(28, parseInt(inputDayEl.value, 10) || 15)) : 15);
+
+      store.credit_account = { enabled, closingDay };
+      persistLocalState();
+      if (supabaseClient && isUuid(store.id)) {
+        try { await supabaseClient.from('stores').update({ credit_account: store.credit_account }).eq('id', store.id); } catch (e) {}
+      }
+      renderView();
+      showToast(enabled ? `Caderneta ativada (fechamento dia ${closingDay})!` : 'Caderneta desativada.');
+    }
+
+    function openWeighableAdjustModal(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      openModal(`
+        <div class="w-full max-w-[380px] bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-3.5 anim-sheet">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-black uppercase text-amber-700">⚖️ Balança • ${esc(o.code)}</div>
+              <h3 class="text-sm font-black text-graphite">Atualizar valor exato do pedido</h3>
+            </div>
+            <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-surface text-graphite font-bold">✕</button>
+          </div>
+          <form onsubmit="saveWeighableOrderTotal(event, '${o.id}')" class="space-y-3">
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Novo valor total após pesagem (R$)</label>
+              <input id="weigh-new-total" type="number" step="0.01" min="0.50" required value="${Number(o.total || 0).toFixed(2)}" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-sm font-black text-graphite outline-none focus:bg-white focus:border-brand" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">Salvar e avisar cliente</button>
+          </form>
+        </div>
+      `);
+    }
+
+    async function saveWeighableOrderTotal(ev, orderId) {
+      ev.preventDefault();
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      const newTotal = parseFloat(String(document.getElementById('weigh-new-total')?.value || '0').replace(',', '.'));
+      if (!Number.isFinite(newTotal) || newTotal <= 0) return;
+
+      o.total = Number(newTotal.toFixed(2));
+      const msg = `⚖️ Valor atualizado após pesagem na balança: ${formatBRL(o.total)}.`;
+      o.messages = o.messages || [];
+      o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: msg, created_at: new Date().toISOString() });
+      persistLocalState();
+
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          await supabaseClient.from('orders').update({ total: o.total }).eq('id', o.id);
+          await supabaseClient.from('messages').insert({ order_id: o.id, content: msg, sender_role: 'merchant' });
+        } catch (e) {}
+      }
+      closeModal();
+      renderView();
+      showToast(`Valor atualizado para ${formatBRL(o.total)}!`);
+    }
+
+    function openOrderWhatsApp(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      let rawPhone = o.customerPhone || '';
+      if (!rawPhone) {
+        const m = String(o.deliveryAddress || '').match(/Tel:\s*([0-9()\s+-]+)/i);
+        if (m) rawPhone = m[1];
+      }
+      const digits = String(rawPhone || '').replace(/\D/g, '');
+      if (digits.length < 10) {
+        showToast('Telefone do cliente não informado neste pedido.');
+        return;
+      }
+      const fullPhone = digits.startsWith('55') ? digits : `55${digits}`;
+      const text = encodeURIComponent(`Olá! Aqui é da ${o.storeName} sobre o seu pedido ${o.code} no NaPorta.`);
+      window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank', 'noopener,noreferrer');
+    }
+
+    function reorderFromPastOrder(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o || !Array.isArray(o.items) || o.items.length === 0) return;
+      state.cart = o.items.map((it, idx) => ({
+        uid: `re-${Date.now()}-${idx}`,
+        storeId: o.storeId,
+        productId: it.productId || `re-p-${idx}`,
+        name: it.name,
+        price: Number(it.price || 0),
+        qty: Number(it.qty || 1),
+        productType: it.productType || 'fixed',
+        details: it.details || ''
+      }));
+      persistLocalState();
+      updateCartBadge();
+      openCartModal();
+      showToast('Itens adicionados de volta na sacola!');
+    }
+
+    // Super Admin: Anúncios Pop-up (dispara apenas ao abrir o app)
+    function renderAdminPopupAdsTab() {
+      const cfg = state.popupAdsConfig || { enabled: false, probability: 50, ads: [] };
+      return `
+        <div class="space-y-3">
+          <form onsubmit="saveAdminPopupAdsSettings(event)" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="text-xs font-black text-graphite">Anúncios Pop-up ao Abrir o App</div>
+                <p class="text-[11px] text-gray-500 mt-0.5">Dispara no máximo 1 vez ao entrar no app. Desligado por padrão.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input id="ads-enabled" type="checkbox" ${cfg.enabled ? 'checked' : ''} class="sr-only peer" />
+                <div class="w-11 h-6 bg-gray-200 rounded-full peer peer-checked:bg-brand after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
+              </label>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Probabilidade de aparecer ao abrir (%): <strong id="ads-prob-val">${cfg.probability}%</strong></label>
+              <input id="ads-prob" type="range" min="0" max="100" step="5" value="${cfg.probability}" oninput="document.getElementById('ads-prob-val').textContent=this.value+'%'" class="w-full accent-brand" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-graphite text-white text-xs font-extrabold">Salvar Configuração de Pop-up</button>
+          </form>
+
+          <form onsubmit="addAdminPopupAd(event)" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
+            <div class="text-xs font-black text-graphite">Novo Anúncio por Faixa de Horário</div>
+            <input id="ad-title" required placeholder="Título do anúncio (ex: Promoção Pizza Sexta)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-gray-500 mb-1">Hora início (0–23)</label>
+                <input id="ad-start" type="number" min="0" max="23" value="18" required class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-gray-500 mb-1">Hora fim (0–23)</label>
+                <input id="ad-end" type="number" min="0" max="23" value="23" required class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold" />
+              </div>
+            </div>
+            <select id="ad-store" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite">
+              <option value="">Sem vínculo com loja (apenas banner)</option>
+              ${state.stores.map(s => `<option value="${s.id}">Abrir loja: ${esc(s.name)}</option>`).join('')}
+            </select>
+            <div class="space-y-1.5">
+              <div class="flex items-center gap-2">
+                <label for="ad-img-file" class="flex-1 py-2 px-3 rounded-xl bg-graphite text-white text-xs font-extrabold text-center cursor-pointer">📷 Escolher banner da galeria</label>
+                <input id="ad-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'ads', 'ad-img', 'ad-img-status', 'ad-img-preview')" />
+                <img id="ad-img-preview" alt="Preview" class="hidden w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
+              </div>
+              <div id="ad-img-status" class="text-[10px] text-gray-400">Ou cole a URL do banner abaixo.</div>
+              <input id="ad-img" type="url" required placeholder="URL da imagem do banner *" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">+ Adicionar Anúncio</button>
+          </form>
+
+          <div class="space-y-2">
+            ${(cfg.ads || []).length === 0
+              ? `<div class="bg-white rounded-2xl p-5 text-center border border-gray-200 text-xs text-gray-400">Nenhum anúncio cadastrado ainda.</div>`
+              : cfg.ads.map(ad => `
+                <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center justify-between gap-2.5">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <img src="${esc(ad.imageUrl)}" onerror="${imgFallback(ad.title)}" class="w-12 h-12 rounded-xl object-cover bg-gray-100 shrink-0" />
+                    <div class="min-w-0">
+                      <div class="text-xs font-extrabold text-graphite truncate">${esc(ad.title)}</div>
+                      <div class="text-[10px] text-gray-500">Horário: ${String(ad.startHour).padStart(2,'0')}h às ${String(ad.endHour).padStart(2,'0')}h</div>
+                    </div>
+                  </div>
+                  <button type="button" onclick="removeAdminPopupAd('${ad.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 text-brand text-[10px] font-extrabold shrink-0">Excluir</button>
+                </div>
+              `).join('')
+            }
+          </div>
+        </div>
+      `;
+    }
+
+    function saveAdminPopupAdsSettings(ev) {
+      ev.preventDefault();
+      state.popupAdsConfig.enabled = Boolean(document.getElementById('ads-enabled')?.checked);
+      state.popupAdsConfig.probability = Math.max(0, Math.min(100, parseInt(document.getElementById('ads-prob')?.value, 10) || 50));
+      persistLocalState();
+      renderView();
+      showToast(state.popupAdsConfig.enabled ? `Anúncios ativados (${state.popupAdsConfig.probability}%)!` : 'Anúncios pop-up desativados.');
+    }
+
+    function addAdminPopupAd(ev) {
+      ev.preventDefault();
+      const title = (document.getElementById('ad-title')?.value || '').trim();
+      const startHour = Math.max(0, Math.min(23, parseInt(document.getElementById('ad-start')?.value, 10) || 0));
+      const endHour = Math.max(0, Math.min(23, parseInt(document.getElementById('ad-end')?.value, 10) || 23));
+      const storeId = document.getElementById('ad-store')?.value || '';
+      const imageUrl = (document.getElementById('ad-img')?.value || '').trim();
+      if (!title || !imageUrl) return;
+
+      state.popupAdsConfig.ads = state.popupAdsConfig.ads || [];
+      state.popupAdsConfig.ads.unshift({ id: 'ad-' + Date.now(), title, startHour, endHour, storeId, imageUrl });
+      persistLocalState();
+      renderView();
+      showToast('Anúncio cadastrado!');
+    }
+
+    function removeAdminPopupAd(adId) {
+      state.popupAdsConfig.ads = (state.popupAdsConfig.ads || []).filter(a => a.id !== adId);
+      persistLocalState();
+      renderView();
+      showToast('Anúncio removido.');
+    }
+
+    function maybeShowStartupPopupAd() {
+      if (state.popupAdChecked || state.mode !== 'customer' || state.passwordRecoveryActive) return;
+      state.popupAdChecked = true;
+      const cfg = state.popupAdsConfig;
+      if (!cfg || !cfg.enabled || !Array.isArray(cfg.ads) || cfg.ads.length === 0) return;
+
+      const nowHour = new Date().getHours();
+      const eligible = cfg.ads.filter(ad => {
+        if (ad.startHour <= ad.endHour) return nowHour >= ad.startHour && nowHour <= ad.endHour;
+        return nowHour >= ad.startHour || nowHour <= ad.endHour;
+      });
+      if (eligible.length === 0) return;
+      if ((Math.random() * 100) >= Number(cfg.probability || 0)) return;
+
+      const ad = eligible[Math.floor(Math.random() * eligible.length)];
+      openModal(`
+        <div class="w-full max-w-[360px] bg-white rounded-3xl overflow-hidden shadow-2xl relative anim-sheet">
+          <button type="button" onclick="closeModal()" aria-label="Fechar anúncio" class="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/65 text-white font-black text-sm flex items-center justify-center">✕</button>
+          <div class="bg-graphite">
+            <img src="${esc(ad.imageUrl)}" onerror="${imgFallback(ad.title)}" alt="${esc(ad.title)}" class="w-full max-h-[380px] object-contain mx-auto" />
+          </div>
+          <div class="p-4 space-y-2.5 text-center">
+            <div class="text-sm font-black text-graphite">${esc(ad.title)}</div>
+            ${ad.storeId ? `
+              <button type="button" onclick="closeModal(); openStore('${ad.storeId}');" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">
+                Ver loja agora ›
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `);
+    }
 
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', initApp);
