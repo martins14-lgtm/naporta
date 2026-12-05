@@ -680,7 +680,12 @@
       agoraAudioTrack: null,
       callInterval: null,
       callSeconds: 0,
-      callMuted: false
+      callMuted: false,
+      callConnected: false,
+      callRingTimer: null,
+      callNoAnswerTimer: null,
+      incomingCallData: null,
+      callSignalChannel: null
     };
 
     // =========================================================================
@@ -2133,6 +2138,7 @@
           .subscribe((status) => {
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') startPollingFallback();
           });
+        setupCallSignalingChannel();
       } catch (e) {
         startPollingFallback();
       }
@@ -4228,7 +4234,173 @@
       }
     }
 
-    async function startAgoraVoiceCall(orderId, peerName) {
+    function setupCallSignalingChannel() {
+      if (!supabaseClient || state.callSignalChannel) return;
+      try {
+        state.callSignalChannel = supabaseClient
+          .channel('naporta-calls', { config: { broadcast: { self: false } } })
+          .on('broadcast', { event: 'call_ring' }, ({ payload }) => handleIncomingCallSignal(payload))
+          .on('broadcast', { event: 'call_accept' }, ({ payload }) => handleCallAcceptedSignal(payload))
+          .on('broadcast', { event: 'call_decline' }, ({ payload }) => handleCallDeclinedSignal(payload))
+          .on('broadcast', { event: 'call_end' }, ({ payload }) => handleCallEndedSignal(payload))
+          .subscribe();
+      } catch (e) {}
+    }
+
+    function sendCallSignal(eventName, payload) {
+      if (!supabaseClient) return;
+      if (!state.callSignalChannel) setupCallSignalingChannel();
+      try {
+        state.callSignalChannel?.send({ type: 'broadcast', event: eventName, payload });
+      } catch (e) {}
+    }
+
+    function playRingtoneBurst() {
+      try {
+        const ctx = unlockAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [0, 0.28].forEach(offset => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, now + offset);
+          gain.gain.setValueAtTime(0.0001, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.22, now + offset + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.24);
+        });
+      } catch (e) {}
+    }
+
+    function startCallRingtone() {
+      stopCallRingtone();
+      playRingtoneBurst();
+      state.callRingTimer = setInterval(() => playRingtoneBurst(), 2000);
+    }
+
+    function stopCallRingtone() {
+      if (state.callRingTimer) {
+        clearInterval(state.callRingTimer);
+        state.callRingTimer = null;
+      }
+      if (state.callNoAnswerTimer) {
+        clearTimeout(state.callNoAnswerTimer);
+        state.callNoAnswerTimer = null;
+      }
+    }
+
+    function markCallAsConnected() {
+      if (state.callConnected) return;
+      state.callConnected = true;
+      stopCallRingtone();
+      state.callSeconds = 0;
+      const el = document.getElementById('voice-status-text');
+      if (el) el.textContent = 'Conectado • 00:00';
+      if (state.callInterval) clearInterval(state.callInterval);
+      state.callInterval = setInterval(() => {
+        state.callSeconds += 1;
+        const statusEl = document.getElementById('voice-status-text');
+        if (statusEl) {
+          const mm = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
+          const ss = String(state.callSeconds % 60).padStart(2, '0');
+          statusEl.textContent = `Conectado • ${mm}:${ss}`;
+        }
+      }, 1000);
+    }
+
+    function handleIncomingCallSignal(payload) {
+      if (!payload || !payload.orderId) return;
+      if (state.activeCallOrderId || state.incomingCallData) return;
+
+      const isForMerchant = payload.fromRole === 'customer' &&
+        state.mode === 'merchant' &&
+        state.merchantAuthenticated &&
+        String(state.merchantStoreId) === String(payload.storeId);
+
+      const isForCustomer = payload.fromRole === 'merchant' &&
+        state.mode === 'customer' &&
+        (
+          (state.user?.id && payload.userId && String(state.user.id) === String(payload.userId)) ||
+          state.orders.some(o => String(o.id) === String(payload.orderId))
+        );
+
+      if (!isForMerchant && !isForCustomer) return;
+
+      state.incomingCallData = payload;
+      startCallRingtone();
+      const overlay = document.getElementById('voice-call-overlay');
+      if (!overlay) return;
+      overlay.classList.remove('hidden');
+      overlay.innerHTML = `
+        <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-emerald-300">Chamada recebida • NaPorta</span></div>
+        <div class="text-center">
+          <div class="relative w-28 h-28 mx-auto mb-4 flex items-center justify-center">
+            <div class="absolute inset-0 rounded-full bg-emerald-500/35 anim-ring"></div>
+            <div class="relative w-20 h-20 rounded-full bg-emerald-500 text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((payload.fromName || 'N')[0].toUpperCase())}</div>
+          </div>
+          <div class="text-xl font-black">${esc(payload.fromName || 'Contato')}</div>
+          <div class="text-xs text-gray-300 mt-1">Pedido ${esc(payload.orderCode || '')} • Tocando...</div>
+        </div>
+        <div class="flex items-center gap-6">
+          <button type="button" onclick="declineIncomingCall()" class="px-6 py-3 rounded-2xl bg-brand text-white text-xs font-extrabold shadow-lg">Recusar</button>
+          <button type="button" onclick="acceptIncomingCall()" class="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold shadow-lg">Atender</button>
+        </div>
+      `;
+    }
+
+    function acceptIncomingCall() {
+      const payload = state.incomingCallData;
+      if (!payload) return;
+      state.incomingCallData = null;
+      stopCallRingtone();
+      sendCallSignal('call_accept', { orderId: payload.orderId });
+      startAgoraVoiceCall(payload.orderId, payload.fromName, true);
+    }
+
+    function declineIncomingCall() {
+      const payload = state.incomingCallData;
+      state.incomingCallData = null;
+      stopCallRingtone();
+      if (payload?.orderId) {
+        sendCallSignal('call_decline', { orderId: payload.orderId });
+      }
+      document.getElementById('voice-call-overlay')?.classList.add('hidden');
+      showToast('Chamada recusada.');
+    }
+
+    function handleCallAcceptedSignal(payload) {
+      if (!payload || String(payload.orderId) !== String(state.activeCallOrderId)) return;
+      markCallAsConnected();
+    }
+
+    function handleCallDeclinedSignal(payload) {
+      if (!payload || String(payload.orderId) !== String(state.activeCallOrderId)) return;
+      stopCallRingtone();
+      const el = document.getElementById('voice-status-text');
+      if (el) el.textContent = 'Chamada recusada';
+      showToast('A outra pessoa recusou a chamada.');
+      setTimeout(() => endAgoraVoiceCall(true), 1200);
+    }
+
+    function handleCallEndedSignal(payload) {
+      if (!payload) return;
+      if (state.incomingCallData && String(state.incomingCallData.orderId) === String(payload.orderId)) {
+        state.incomingCallData = null;
+        stopCallRingtone();
+        document.getElementById('voice-call-overlay')?.classList.add('hidden');
+        showToast('Chamada encerrada.');
+        return;
+      }
+      if (state.activeCallOrderId && String(state.activeCallOrderId) === String(payload.orderId)) {
+        endAgoraVoiceCall(true);
+      }
+    }
+
+    async function startAgoraVoiceCall(orderId, peerName, isAnswering = false) {
       const order = state.orders.find(o => o.id === orderId);
       if (order && (order.status === 'completed' || order.status === 'cancelled')) {
         showToast('Chamadas encerradas para pedidos já entregues.');
@@ -4242,11 +4414,10 @@
       state.activeCallPeerName = peerName || 'Contato';
       state.callSeconds = 0;
       state.callMuted = false;
+      state.callConnected = false;
       overlay.classList.remove('hidden');
 
       const updateCallUI = (statusText) => {
-        const mm = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
-        const ss = String(state.callSeconds % 60).padStart(2, '0');
         overlay.innerHTML = `
           <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-red-300">Chamada de Voz • NaPorta</span></div>
           <div class="text-center">
@@ -4255,7 +4426,7 @@
               <div class="relative w-20 h-20 rounded-full bg-brand text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((peerName || 'N')[0].toUpperCase())}</div>
             </div>
             <div class="text-xl font-black">${esc(peerName)}</div>
-            <div id="voice-status-text" class="text-xs text-gray-300 mt-1 font-mono">${statusText || `${mm}:${ss}`}</div>
+            <div id="voice-status-text" class="text-xs text-gray-300 mt-1 font-mono">${statusText}</div>
           </div>
           <div class="flex items-center gap-6">
             <button type="button" onclick="toggleVoiceMute()" class="px-4 py-3 rounded-2xl text-xs font-extrabold ${state.callMuted ? 'bg-white text-graphite' : 'bg-white/15 text-white'}">${state.callMuted ? 'Microfone Mudo' : 'Silenciar'}</button>
@@ -4264,11 +4435,11 @@
         `;
       };
 
-      updateCallUI('Gerando token seguro...');
+      updateCallUI(isAnswering ? 'Conectando áudio...' : 'Gerando token seguro...');
 
       let tokenConnected = false;
+      const channelName = `naporta-${String(orderId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`;
       try {
-        const channelName = `naporta-${String(orderId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`;
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
         const resp = await fetch(AGORA_TOKEN_ENDPOINT, {
@@ -4287,15 +4458,22 @@
         if (window.AgoraRTC && data?.token) {
           tokenConnected = true;
           state.agoraClient = window.AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+          state.agoraClient.on('user-joined', () => {
+            markCallAsConnected();
+          });
+          state.agoraClient.on('user-published', async (user, mediaType) => {
+            await state.agoraClient.subscribe(user, mediaType);
+            if (mediaType === 'audio') user.audioTrack?.play();
+            markCallAsConnected();
+          });
+          state.agoraClient.on('user-left', () => {
+            if (state.callConnected) endAgoraVoiceCall(true);
+          });
           await state.agoraClient.join(data.appId || AGORA_APP_ID, channelName, data.token, 0);
           try {
             state.agoraAudioTrack = await window.AgoraRTC.createMicrophoneAudioTrack();
             await state.agoraClient.publish([state.agoraAudioTrack]);
           } catch (micErr) {}
-          state.agoraClient.on('user-published', async (user, mediaType) => {
-            await state.agoraClient.subscribe(user, mediaType);
-            if (mediaType === 'audio') user.audioTrack?.play();
-          });
         }
       } catch (e) {
         const el = document.getElementById('voice-status-text');
@@ -4310,16 +4488,33 @@
         return;
       }
 
-      if (state.callInterval) clearInterval(state.callInterval);
-      state.callInterval = setInterval(() => {
-        state.callSeconds += 1;
+      if (isAnswering) {
+        markCallAsConnected();
+      } else {
         const el = document.getElementById('voice-status-text');
-        if (el) {
-          const mm = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
-          const ss = String(state.callSeconds % 60).padStart(2, '0');
-          el.textContent = `Conectado • ${mm}:${ss}`;
-        }
-      }, 1000);
+        if (el) el.textContent = 'Chamando...';
+        const fromRole = state.mode === 'merchant' ? 'merchant' : 'customer';
+        const fromName = fromRole === 'merchant'
+          ? (order?.storeName || 'Loja NaPorta')
+          : (order?.customerName || state.user?.name || 'Cliente');
+        sendCallSignal('call_ring', {
+          orderId,
+          orderCode: order?.code || '',
+          storeId: order?.storeId || '',
+          userId: order?.userId || '',
+          fromRole,
+          fromName,
+          channelName
+        });
+        state.callNoAnswerTimer = setTimeout(() => {
+          if (!state.callConnected && state.activeCallOrderId === orderId) {
+            const st = document.getElementById('voice-status-text');
+            if (st) st.textContent = 'Não atendida';
+            showToast('Chamada não atendida.');
+            setTimeout(() => endAgoraVoiceCall(), 1000);
+          }
+        }, 35000);
+      }
     }
 
     function toggleVoiceMute() {
@@ -4328,9 +4523,18 @@
       showToast(state.callMuted ? 'Microfone silenciado' : 'Microfone ativado');
     }
 
-    async function endAgoraVoiceCall() {
+    async function endAgoraVoiceCall(fromRemote = false) {
+      stopCallRingtone();
       if (state.callInterval) clearInterval(state.callInterval);
       state.callInterval = null;
+
+      const wasConnected = state.callConnected;
+      const endedOrderId = state.activeCallOrderId;
+      state.callConnected = false;
+
+      if (!fromRemote && endedOrderId) {
+        sendCallSignal('call_end', { orderId: endedOrderId });
+      }
 
       const mm = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
       const ss = String(state.callSeconds % 60).padStart(2, '0');
@@ -4343,13 +4547,16 @@
         if (state.agoraClient) { await state.agoraClient.leave(); state.agoraClient = null; }
       } catch (e) {}
 
-      if (state.activeCallOrderId) {
-        const order = state.orders.find(o => o.id === state.activeCallOrderId);
+      if (endedOrderId && !fromRemote) {
+        const order = state.orders.find(o => o.id === endedOrderId);
         if (order) {
-          order.callLogs = order.callLogs || [];
-          order.callLogs.unshift({ id: 'call-' + Date.now(), peerName: state.activeCallPeerName, durationText, timeText, createdAt: now.toISOString() });
-
-          const callMessage = `📞 Chamada de voz (${durationText}) • ${timeText}`;
+          const callMessage = wasConnected
+            ? `📞 Chamada de voz (${durationText}) • ${timeText}`
+            : `📞 Chamada não atendida • ${timeText}`;
+          if (wasConnected) {
+            order.callLogs = order.callLogs || [];
+            order.callLogs.unshift({ id: 'call-' + Date.now(), peerName: state.activeCallPeerName, durationText, timeText, createdAt: now.toISOString() });
+          }
           order.messages = order.messages || [];
           order.messages.push({ id: 'm-call-' + Date.now(), sender: 'system', type: 'call', content: callMessage, created_at: now.toISOString() });
           persistLocalState();
@@ -4364,7 +4571,7 @@
       state.activeCallOrderId = null;
       document.getElementById('voice-call-overlay').classList.add('hidden');
       renderView();
-      showToast(`Chamada encerrada (${durationText}) e registrada.`);
+      showToast(wasConnected ? `Chamada encerrada (${durationText}).` : 'Chamada encerrada.');
     }
 
     // =========================================================================
