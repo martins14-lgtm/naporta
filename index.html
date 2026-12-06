@@ -2159,13 +2159,16 @@
           }
         } catch (e) {}
 
-        await syncCategoriesFromSupabase();
-        await syncStoresFromSupabase();
-        await syncOrdersFromSupabase();
+        await Promise.all([
+          syncCategoriesFromSupabase(),
+          syncStoresFromSupabase()
+        ]);
         syncStoresOpenBySchedule(true);
-        setupRealtimeSafe();
         applyStoreDeepLinkFromUrl();
-        renderApp();
+        try { renderApp(); } catch (e) {}
+        await syncOrdersFromSupabase();
+        setupRealtimeSafe();
+        try { renderApp(); } catch (e) {}
       } else {
         applyStoreDeepLinkFromUrl();
       }
@@ -2645,8 +2648,13 @@
       persistLocalState();
       renderApp();
       if (state.merchantAuthenticated) {
-        syncOrdersFromSupabase().then(() => renderViewIfNotEditing());
+        const loadTask = state.stores.length === 0
+          ? syncStoresFromSupabase().then(() => syncOrdersFromSupabase())
+          : syncOrdersFromSupabase();
+        loadTask.then(() => renderView());
         showToast('Painel do Parceiro ativado.');
+      } else if (state.stores.length === 0) {
+        syncStoresFromSupabase();
       }
     }
 
@@ -6127,25 +6135,21 @@
       const pass = (document.getElementById('m-login-pass')?.value || '').trim();
       if (!email || !pass) return;
 
-      let matchedStore = state.stores.find(s => String(s.partner_email || '').trim().toLowerCase() === email);
-
-      // Se não encontrou localmente, tenta buscar no Supabase
-      if (!matchedStore && supabaseClient) {
-        try {
-          const { data } = await supabaseClient.from('stores').select('*').ilike('partner_email', email).limit(1);
-          if (Array.isArray(data) && data.length > 0) {
-            await syncStoresFromSupabase();
-            matchedStore = state.stores.find(s => String(s.partner_email || '').trim().toLowerCase() === email);
-          }
-        } catch (e) {}
+      const submitBtn = ev.target?.querySelector('button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Entrando...';
       }
-
-      if (!matchedStore) {
-        showToast('Nenhuma loja encontrada para este e-mail.');
-        return;
-      }
+      const restoreBtn = () => {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origBtnText || 'Entrar no Painel do Parceiro';
+        }
+      };
 
       if (!supabaseClient) {
+        restoreBtn();
         showToast('Supabase Auth indisponível no momento.');
         return;
       }
@@ -6153,11 +6157,27 @@
       try {
         const { error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
         if (error) {
+          restoreBtn();
           showToast('E-mail ou senha incorretos no Supabase Auth.');
           return;
         }
       } catch (e) {
+        restoreBtn();
         showToast('Erro ao autenticar no Supabase Auth.');
+        return;
+      }
+
+      let matchedStore = state.stores.find(s => String(s.partner_email || '').trim().toLowerCase() === email);
+      if (!matchedStore) {
+        try {
+          await syncStoresFromSupabase();
+          matchedStore = state.stores.find(s => String(s.partner_email || '').trim().toLowerCase() === email);
+        } catch (e) {}
+      }
+
+      if (!matchedStore) {
+        restoreBtn();
+        showToast('Nenhuma loja encontrada para este e-mail.');
         return;
       }
 
@@ -6168,13 +6188,16 @@
       state.merchantTab = 'orders';
       persistLocalState();
       setupCallSignalingChannel();
-      await syncOrdersFromSupabase();
-      checkAndNotifyNewMerchantOrders();
-      renderView();
-      if (isUuid(matchedStore.id) && !matchedStore._menuLoaded) {
-        loadStoreMenuFromSupabase(matchedStore.id);
-      }
+      renderApp();
       showToast(`Bem-vindo, ${matchedStore.name}!`);
+
+      syncOrdersFromSupabase().then(() => {
+        checkAndNotifyNewMerchantOrders();
+        renderViewIfNotEditing();
+      });
+      if (isUuid(matchedStore.id) && !matchedStore._menuLoaded) {
+        loadStoreMenuFromSupabase(matchedStore.id, true);
+      }
     }
 
     function ensureAddonGroupDraft() {
