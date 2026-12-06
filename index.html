@@ -39,7 +39,7 @@
   </script>
 
   <!-- Supabase JS v2 & QRCode (Agora Web SDK v4 carregado sob demanda) -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1"></script>
 
   <style>
     * { -webkit-tap-highlight-color: transparent; }
@@ -3364,6 +3364,7 @@
       const obs = (obsEl ? obsEl.value : draft.observation || '').trim().slice(0, 140);
 
       const selectedAddons = [];
+      const selectedAddonRefs = [];
       let addonsUnitTotal = 0;
       groups.forEach(g => {
         addonsUnitTotal += calcGroupAddonTotal(g, draft.addons);
@@ -3371,6 +3372,7 @@
           const q = draft.addons[it.id] || 0;
           if (q > 0) {
             selectedAddons.push(q > 1 ? `${q}x ${it.name}` : it.name);
+            selectedAddonRefs.push({ groupId: g.id, itemId: it.id, qty: q });
           }
         });
       });
@@ -3387,6 +3389,7 @@
         name: prod.name,
         price: Number((Number(prod.price || 0) + addonsUnitTotal).toFixed(2)),
         addonsTotal: Number(addonsUnitTotal.toFixed(2)),
+        selectedAddons: selectedAddonRefs,
         qty: draft.qty,
         productType: prod.product_type || 'fixed',
         details: detailsParts.join(' • ')
@@ -4853,7 +4856,7 @@
         name: i.name,
         qty: i.qty,
         price: i.price,
-        addonsTotal: Number(i.addonsTotal || 0),
+        selectedAddons: Array.isArray(i.selectedAddons) ? i.selectedAddons : [],
         productType: i.productType || 'fixed',
         details: i.details || '',
         ...(idx === 0 ? {
@@ -4864,46 +4867,30 @@
         } : {})
       }));
 
-      const totalDiscountApplied = Number(((totals.couponProductDiscount || 0) + (totals.shippingDiscount || 0) + (totals.paymentDiscount || 0)).toFixed(2));
-
       if (supabaseClient && isUuid(store.id)) {
-        const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('create_order', {
-          p_store_id: store.id,
-          p_items: itemsPayload,
-          p_delivery_address: fullAddress,
-          p_is_pickup: isPickup,
-          p_pix_code: pixCode || null,
-          p_discount_total: totalDiscountApplied
-        });
+        try {
+          const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('create_order', {
+            p_store_id: store.id,
+            p_items: itemsPayload,
+            p_delivery_address: fullAddress,
+            p_is_pickup: isPickup,
+            p_pix_code: pixCode || null,
+            p_coupon_code: state.checkout.appliedCoupon || null,
+            p_payment_method: state.checkout.paymentMethod || 'pix',
+            p_card_type: state.checkout.paymentMethod === 'card' ? (state.checkout.cardType || null) : null
+          });
 
-        if (!rpcErr && rpcData) {
+          if (rpcErr || !rpcData) {
+            showToast('Erro ao enviar pedido: ' + (rpcErr?.message || 'tente novamente.'));
+            return;
+          }
           const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
           if (row?.id) createdId = row.id;
           if (row?.total !== undefined && row?.total !== null) {
             finalServerTotal = Number(row.total);
           }
-        } else if (rpcErr && (rpcErr.code === 'PGRST202' || String(rpcErr.message || '').includes('Could not find the function'))) {
-          // Fallback caso o SQL da função create_order ainda não tenha sido rodado no Supabase
-          const { data, error: orderErr } = await supabaseClient
-            .from('orders')
-            .insert({
-              store_id: store.id,
-              user_id: String(state.user.id),
-              items: itemsPayload,
-              total,
-              status: 'pending',
-              delivery_address: fullAddress,
-              pix_code: pixCode || null
-            })
-            .select()
-            .single();
-          if (orderErr) {
-            showToast('Erro ao enviar pedido: ' + (orderErr.message || 'tente novamente.'));
-            return;
-          }
-          if (data?.id) createdId = data.id;
-        } else {
-          showToast('Erro ao enviar pedido: ' + (rpcErr?.message || 'tente novamente.'));
+        } catch (e) {
+          showToast('Falha de conexão ao enviar pedido. Tente novamente.');
           return;
         }
       }
@@ -6700,21 +6687,27 @@
       const o = state.orders.find(x => x.id === orderId);
       if (!o) return;
       const reason = (document.getElementById('cancel-reason-input')?.value || '').trim() || 'Cancelado pela loja';
-      o.status = 'cancelled';
-      o.cancelReason = reason;
       const chatText = `❌ Pedido cancelado pela ${o.storeName}. Motivo: ${reason}`;
-      o.messages = o.messages || [];
-      o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: chatText, created_at: new Date().toISOString() });
-
-      triggerSystemOrBarNotification(`Pedido ${o.code} cancelado`, `Motivo: ${reason}`);
 
       if (supabaseClient && isUuid(o.id)) {
         try {
-          await supabaseClient.from('orders').update({ status: 'cancelled' }).eq('id', o.id);
-          await supabaseClient.from('messages').insert({ order_id: o.id, content: chatText });
-        } catch (e) {}
+          const { error: updErr } = await supabaseClient.from('orders').update({ status: 'cancelled' }).eq('id', o.id);
+          if (updErr) {
+            showToast('Erro ao cancelar pedido no servidor: ' + (updErr.message || 'tente novamente.'));
+            return;
+          }
+          await supabaseClient.from('messages').insert({ order_id: o.id, content: chatText, sender_role: 'merchant' }).catch(() => {});
+        } catch (e) {
+          showToast('Falha de conexão ao cancelar pedido.');
+          return;
+        }
       }
 
+      o.status = 'cancelled';
+      o.cancelReason = reason;
+      o.messages = o.messages || [];
+      o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: chatText, created_at: new Date().toISOString() });
+      triggerSystemOrBarNotification(`Pedido ${o.code} cancelado`, `Motivo: ${reason}`);
       persistLocalState();
       closeModal();
       renderView();
@@ -7094,26 +7087,34 @@
       if (idx >= seq.length - 1) return;
 
       const nextStatus = seq[idx + 1];
-      o.status = nextStatus;
-
       const autoMessages = {
         preparing: { title: `Pedido ${o.code} aceito!`, chat: `Pedido aceito! A ${o.storeName} já está preparando o seu pedido.` },
         delivering: { title: `Pedido ${o.code} saiu para entrega!`, chat: `Seu pedido saiu para entrega! Em breve o entregador chegará ao seu endereço.` },
         completed: { title: `Pedido ${o.code} entregue!`, chat: `Pedido entregue! Obrigado por pedir na ${o.storeName} pelo NaPorta. Este chat foi encerrado.` }
       };
-
       const msgInfo = autoMessages[nextStatus];
+
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          const { error: updErr } = await supabaseClient.from('orders').update({ status: nextStatus }).eq('id', o.id);
+          if (updErr) {
+            showToast('Erro ao atualizar status no servidor: ' + (updErr.message || 'tente novamente.'));
+            return;
+          }
+          if (msgInfo) {
+            await supabaseClient.from('messages').insert({ order_id: o.id, content: msgInfo.chat, sender_role: 'merchant' }).catch(() => {});
+          }
+        } catch (e) {
+          showToast('Falha de conexão ao atualizar status do pedido.');
+          return;
+        }
+      }
+
+      o.status = nextStatus;
       if (msgInfo) {
         o.messages = o.messages || [];
         o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: msgInfo.chat, created_at: new Date().toISOString() });
         triggerSystemOrBarNotification(msgInfo.title, msgInfo.chat);
-
-        if (supabaseClient && isUuid(o.id)) {
-          try {
-            await supabaseClient.from('orders').update({ status: nextStatus }).eq('id', o.id);
-            await supabaseClient.from('messages').insert({ order_id: o.id, content: msgInfo.chat });
-          } catch (e) {}
-        }
       }
 
       persistLocalState();
@@ -7826,47 +7827,60 @@
       if (!store) return;
       const cycle = getCreditCycleRange(store.credit_account?.closingDay || 1);
       const targetKey = String(customerName || '').trim().toLowerCase();
-      const updatedOrders = [];
-
-      state.orders.forEach(o => {
-        if (o.storeId !== store.id || o.status === 'cancelled' || o.creditPaid) return;
+      const targetOrders = state.orders.filter(o => {
+        if (o.storeId !== store.id || o.status === 'cancelled' || o.creditPaid) return false;
         const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
-        if (!isCredit) return;
+        if (!isCredit) return false;
         const t = new Date(o.createdAt || Date.now()).getTime();
-        if (t < cycle.start.getTime() || t > cycle.end.getTime()) return;
+        if (t < cycle.start.getTime() || t > cycle.end.getTime()) return false;
         const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
         const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim().toLowerCase();
-        if (cname === targetKey) {
-          o.creditPaid = true;
-          if (Array.isArray(o.items) && o.items[0]) o.items[0]._creditPaid = true;
-          updatedOrders.push(o);
-        }
+        return cname === targetKey;
       });
+
+      let failedCount = 0;
+      for (const o of targetOrders) {
+        const nextItems = Array.isArray(o.items) ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true } : it) : o.items;
+        if (supabaseClient && isUuid(o.id)) {
+          try {
+            const { error } = await supabaseClient.from('orders').update({ items: nextItems }).eq('id', o.id);
+            if (error) { failedCount++; continue; }
+          } catch (e) { failedCount++; continue; }
+        }
+        o.creditPaid = true;
+        o.items = nextItems;
+      }
 
       persistLocalState();
       closeModal();
       renderView();
-
-      if (supabaseClient && updatedOrders.length > 0) {
-        for (const o of updatedOrders) {
-          if (isUuid(o.id)) {
-            try { await supabaseClient.from('orders').update({ items: o.items }).eq('id', o.id); } catch (e) {}
-          }
-        }
+      if (failedCount > 0) {
+        showToast(`Atenção: ${failedCount} pedido(s) não puderam ser baixados no servidor.`);
+      } else {
+        showToast(`Conta de ${customerName} marcada como paga!`);
       }
-      showToast(`Conta de ${customerName} marcada como paga!`);
     }
 
     async function settleSingleCreditOrder(orderId) {
       const o = state.orders.find(x => x.id === orderId);
       if (!o || o.creditPaid) return;
+      const nextItems = Array.isArray(o.items) ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true } : it) : o.items;
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          const { error } = await supabaseClient.from('orders').update({ items: nextItems }).eq('id', o.id);
+          if (error) {
+            showToast('Erro ao dar baixa no servidor: ' + (error.message || 'tente novamente.'));
+            return;
+          }
+        } catch (e) {
+          showToast('Falha de conexão ao dar baixa no pedido.');
+          return;
+        }
+      }
       o.creditPaid = true;
-      if (Array.isArray(o.items) && o.items[0]) o.items[0]._creditPaid = true;
+      o.items = nextItems;
       persistLocalState();
       renderView();
-      if (supabaseClient && isUuid(o.id)) {
-        try { await supabaseClient.from('orders').update({ items: o.items }).eq('id', o.id); } catch (e) {}
-      }
       showToast(`Pedido ${o.code} marcado como pago!`);
     }
 
@@ -8257,32 +8271,45 @@
       const weighNote = (document.getElementById('weigh-note')?.value || '').trim();
       if (!Number.isFinite(newTotal) || newTotal <= 0) return;
 
-      if (!o.originalTotal) o.originalTotal = Number(o.total || 0);
-      o.total = Number(newTotal.toFixed(2));
+      const origTotal = Number(o.originalTotal || o.total || 0);
+      const roundedNew = Number(newTotal.toFixed(2));
+      const diff = Number((roundedNew - origTotal).toFixed(2));
+      const diffTxt = diff === 0 ? '' : (diff > 0 ? ` (+${formatBRL(diff)})` : ` (-${formatBRL(Math.abs(diff))})`);
+      const msg = `⚖️ Valor na balança atualizado: de ${formatBRL(origTotal)} para ${formatBRL(roundedNew)}${diffTxt}${weighNote ? ` (${weighNote})` : ''}. Confirme ou recuse no app.`;
+
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('merchant_adjust_order_weight', {
+            p_order_id: o.id,
+            p_new_total: roundedNew,
+            p_note: weighNote
+          });
+          if (rpcErr) {
+            showToast('Erro ao atualizar balança no servidor: ' + (rpcErr.message || 'tente novamente.'));
+            return;
+          }
+          const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+          if (Array.isArray(row?.items)) o.items = row.items;
+        } catch (e) {
+          showToast('Falha de conexão ao atualizar valor da balança.');
+          return;
+        }
+      } else if (Array.isArray(o.items) && o.items[0]) {
+        o.items[0]._weighAdjusted = true;
+        o.items[0]._weighAccepted = false;
+        o.items[0]._originalTotal = origTotal;
+        o.items[0]._weighNote = weighNote;
+      }
+
+      o.originalTotal = origTotal;
+      o.total = roundedNew;
       o.weighNote = weighNote;
       o.weighAdjusted = true;
       o.weighAccepted = false;
-
-      const diff = Number((o.total - o.originalTotal).toFixed(2));
-      const diffTxt = diff === 0 ? '' : (diff > 0 ? ` (+${formatBRL(diff)})` : ` (-${formatBRL(Math.abs(diff))})`);
-      const msg = `⚖️ Valor na balança atualizado: de ${formatBRL(o.originalTotal)} para ${formatBRL(o.total)}${diffTxt}${weighNote ? ` (${weighNote})` : ''}. Confirme ou recuse no app.`;
       o.messages = o.messages || [];
       o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: msg, created_at: new Date().toISOString() });
-      triggerSystemOrBarNotification(`Pedido ${o.code}: valor da balança atualizado`, `De ${formatBRL(o.originalTotal)} para ${formatBRL(o.total)}${diffTxt}.`);
+      triggerSystemOrBarNotification(`Pedido ${o.code}: valor da balança atualizado`, `De ${formatBRL(origTotal)} para ${formatBRL(roundedNew)}${diffTxt}.`);
       persistLocalState();
-
-      if (Array.isArray(o.items) && o.items[0]) {
-        o.items[0]._weighAdjusted = true;
-        o.items[0]._weighAccepted = false;
-        o.items[0]._originalTotal = o.originalTotal;
-        o.items[0]._weighNote = weighNote;
-      }
-      if (supabaseClient && isUuid(o.id)) {
-        try {
-          await supabaseClient.from('orders').update({ total: o.total, items: o.items }).eq('id', o.id);
-          await supabaseClient.from('messages').insert({ order_id: o.id, content: msg, sender_role: 'merchant' });
-        } catch (e) {}
-      }
       closeModal();
       renderView();
       showToast(`Valor atualizado para ${formatBRL(o.total)} e cliente notificado!`);
@@ -8291,18 +8318,31 @@
     async function customerAcceptAdjustedOrder(orderId) {
       const o = state.orders.find(x => x.id === orderId);
       if (!o) return;
+      const msg = `✅ Cliente aceitou o valor da balança (${formatBRL(o.total)}) no pedido ${o.code}.`;
+
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('customer_respond_order_weight', {
+            p_order_id: o.id,
+            p_accept: true
+          });
+          if (rpcErr) {
+            showToast('Erro ao confirmar valor no servidor: ' + (rpcErr.message || 'tente novamente.'));
+            return;
+          }
+          const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+          if (Array.isArray(row?.items)) o.items = row.items;
+        } catch (e) {
+          showToast('Falha de conexão ao confirmar valor da balança.');
+          return;
+        }
+      }
+
       o.weighAccepted = true;
       if (Array.isArray(o.items) && o.items[0]) o.items[0]._weighAccepted = true;
-      const msg = `✅ Cliente aceitou o valor da balança (${formatBRL(o.total)}) no pedido ${o.code}.`;
       o.messages = o.messages || [];
       o.messages.push({ id: 'm-' + Date.now(), sender: 'customer', content: msg, created_at: new Date().toISOString() });
       persistLocalState();
-      if (supabaseClient && isUuid(o.id)) {
-        try {
-          await supabaseClient.from('orders').update({ items: o.items }).eq('id', o.id);
-          await supabaseClient.from('messages').insert({ order_id: o.id, content: msg, sender_role: 'customer' });
-        } catch (e) {}
-      }
       renderView();
       showToast('Valor da balança confirmado!');
     }
@@ -8310,18 +8350,29 @@
     async function customerCancelAdjustedOrder(orderId) {
       const o = state.orders.find(x => x.id === orderId);
       if (!o) return;
+      const msg = `❌ Cliente recusou o novo valor da balança (${formatBRL(o.total)}) e cancelou o pedido ${o.code}.`;
+
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          const { error: rpcErr } = await supabaseClient.rpc('customer_respond_order_weight', {
+            p_order_id: o.id,
+            p_accept: false
+          });
+          if (rpcErr) {
+            showToast('Erro ao recusar pedido no servidor: ' + (rpcErr.message || 'tente novamente.'));
+            return;
+          }
+        } catch (e) {
+          showToast('Falha de conexão ao cancelar pedido.');
+          return;
+        }
+      }
+
       o.status = 'cancelled';
       o.cancelReason = 'Recusado pelo cliente após pesagem na balança';
-      const msg = `❌ Cliente recusou o novo valor da balança (${formatBRL(o.total)}) e cancelou o pedido ${o.code}.`;
       o.messages = o.messages || [];
       o.messages.push({ id: 'm-' + Date.now(), sender: 'customer', content: msg, created_at: new Date().toISOString() });
       persistLocalState();
-      if (supabaseClient && isUuid(o.id)) {
-        try {
-          await supabaseClient.from('orders').update({ status: 'cancelled' }).eq('id', o.id);
-          await supabaseClient.from('messages').insert({ order_id: o.id, content: msg, sender_role: 'customer' });
-        } catch (e) {}
-      }
       renderView();
       showToast('Pedido cancelado.');
     }
