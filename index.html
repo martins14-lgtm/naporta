@@ -2,16 +2,18 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#EA1D2C" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NaPorta" />
-  <title>NaPorta • Delivery (V Final)</title>
+  <title>NaPorta • Delivery</title>
+  <meta name="description" content="Peça comida, farmácia e mercado sem sair de casa pelo NaPorta." />
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23EA1D2C'/%3E%3Cpath d='M18 50V26a14 14 0 0 1 28 0v24' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='13' y1='50' x2='51' y2='50' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='39' cy='35' r='3.5' fill='%23FFFFFF'/%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" href="icon-512.png" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="preconnect" href="https://ggewwnbeupvidvbohptm.supabase.co" crossorigin />
 
   <!-- Fonte Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -36,9 +38,8 @@
     };
   </script>
 
-  <!-- Supabase JS v2 & Agora Web SDK v4 -->
+  <!-- Supabase JS v2 & QRCode (Agora Web SDK v4 carregado sob demanda) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.20.2.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 
   <style>
@@ -135,7 +136,7 @@
           </svg>
         </span>
         <div class="min-w-0 leading-tight">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Entregar em</div>
+          <div class="text-[10px] font-bold uppercase tracking-wider text-gray-500">Entregar em</div>
           <div class="flex items-center gap-1 text-xs font-extrabold text-graphite">
             <span id="header-city-label" class="truncate">Piranhas - GO</span>
             <svg class="w-3.5 h-3.5 text-brand shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
@@ -223,10 +224,10 @@
   </div>
 
   <!-- MODAIS, ZOOM DE IMAGEM, CHAMADA DE VOZ E TOASTS -->
-  <div id="modal-root" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"></div>
+  <div id="modal-root" role="dialog" aria-modal="true" aria-label="Janela" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center sm:p-4"></div>
   <div id="image-zoom-root" class="hidden fixed inset-0 z-[65] bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4" onclick="closeImageZoom()"></div>
-  <div id="voice-call-overlay" class="hidden fixed inset-0 z-[70] bg-graphite text-white flex flex-col items-center justify-between px-6 py-12"></div>
-  <div id="toast-root" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[80] w-[88%] max-w-[340px] flex flex-col gap-2 pointer-events-none"></div>
+  <div id="voice-call-overlay" role="dialog" aria-modal="true" aria-label="Chamada de voz" class="hidden fixed inset-0 z-[70] bg-graphite text-white flex flex-col items-center justify-between px-6 py-12"></div>
+  <div id="toast-root" role="status" aria-live="polite" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-[80] w-[88%] max-w-[340px] flex flex-col gap-2 pointer-events-none"></div>
   <div id="print-receipt-root" class="hidden"></div>
 
   <script>
@@ -249,7 +250,7 @@
     try {
       if (window.supabase && typeof window.supabase.createClient === 'function') {
         supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: true }
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
         });
       }
     } catch (e) {
@@ -643,6 +644,7 @@
       adminAuthenticated: false,
       adminEmail: 'miguelmoreiramartins14@gmail.com',
       soundEnabled: safeStorage.get('naporta_sound_enabled') !== '0',
+      autoPrintReceipt: safeStorage.get('naporta_auto_print_receipt') === '1',
       audioCtx: null,
       knownMerchantOrderIds: [],
       merchantOrdersInitialized: false,
@@ -1092,7 +1094,33 @@
         }
       } catch (e) {}
 
-      // Sessão não persistida no app (Google/iCloud salvam a senha no formulário)
+      try {
+        const u = safeStorage.get('naporta_user');
+        if (u) state.user = JSON.parse(u);
+      } catch (e) {}
+
+      try {
+        const ms = safeStorage.get('naporta_merchant_session');
+        if (ms) {
+          const parsedMs = JSON.parse(ms);
+          if (parsedMs && parsedMs.merchantAuthenticated && parsedMs.merchantStoreId) {
+            state.merchantAuthenticated = true;
+            state.merchantStoreId = parsedMs.merchantStoreId;
+            if (parsedMs.mode === 'merchant') state.mode = 'merchant';
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const adm = safeStorage.get('naporta_admin_session');
+        if (adm) {
+          const parsedAdm = JSON.parse(adm);
+          if (parsedAdm && parsedAdm.adminAuthenticated) {
+            state.adminAuthenticated = true;
+            if (parsedAdm.mode === 'admin') state.mode = 'admin';
+          }
+        }
+      } catch (e) {}
 
       try {
         const cats = safeStorage.get('naporta_categories');
@@ -1134,7 +1162,25 @@
       safeStorage.set('naporta_delivery_info', JSON.stringify(state.deliveryInfo));
       safeStorage.set('naporta_popup_ads', JSON.stringify(state.popupAdsConfig));
       safeStorage.remove('naporta_stores');
-      safeStorage.remove('naporta_user');
+      if (state.user) safeStorage.set('naporta_user', JSON.stringify(state.user));
+      else safeStorage.remove('naporta_user');
+      if (state.merchantAuthenticated && state.merchantStoreId) {
+        safeStorage.set('naporta_merchant_session', JSON.stringify({
+          mode: state.mode,
+          merchantStoreId: state.merchantStoreId,
+          merchantAuthenticated: true
+        }));
+      } else {
+        safeStorage.remove('naporta_merchant_session');
+      }
+      if (state.adminAuthenticated) {
+        safeStorage.set('naporta_admin_session', JSON.stringify({
+          mode: state.mode,
+          adminAuthenticated: true
+        }));
+      } else {
+        safeStorage.remove('naporta_admin_session');
+      }
     }
 
 
@@ -1212,6 +1258,15 @@
       renderView();
     }
 
+    function toggleMerchantAutoPrint() {
+      state.autoPrintReceipt = !state.autoPrintReceipt;
+      safeStorage.set('naporta_auto_print_receipt', state.autoPrintReceipt ? '1' : '0');
+      showToast(state.autoPrintReceipt
+        ? 'Impressão automática ativada! A comanda abrirá ao aceitar ou receber pedidos.'
+        : 'Impressão automática desativada.');
+      renderView();
+    }
+
     function checkAndNotifyNewMerchantOrders() {
       if (state.mode !== 'merchant' || !state.merchantAuthenticated || !state.merchantStoreId) return;
       const pendingStoreOrders = state.orders.filter(
@@ -1222,16 +1277,21 @@
         state.merchantOrdersInitialized = true;
         return;
       }
-      let hasNew = false;
+      let newestOrder = null;
       pendingStoreOrders.forEach(o => {
         if (!state.knownMerchantOrderIds.includes(o.id)) {
           state.knownMerchantOrderIds.push(o.id);
-          hasNew = true;
+          if (!newestOrder) newestOrder = o;
           triggerSystemOrBarNotification(`Novo pedido ${o.code}!`, `${formatBRL(o.total)} • ${o.paymentLabel || 'Pedido recebido'}`);
         }
       });
-      if (hasNew) {
+      if (newestOrder) {
         playNewOrderAlertSound();
+        if (state.autoPrintReceipt && !document.hidden) {
+          setTimeout(() => {
+            try { printOrderReceipt(newestOrder.id); } catch (e) {}
+          }, 450);
+        }
       }
     }
 
@@ -1753,7 +1813,7 @@
       return `
         <div class="space-y-1.5">
           <div class="flex items-center justify-between px-0.5">
-            <span class="text-[10px] font-black uppercase tracking-wider text-gray-400">Novidades de hoje</span>
+            <span class="text-[10px] font-black uppercase tracking-wider text-gray-500">Novidades de hoje</span>
             <span class="text-[10px] font-bold text-brand">${activeStories.length} ${activeStories.length === 1 ? 'loja' : 'lojas'}</span>
           </div>
           <div class="flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -2085,9 +2145,11 @@
             const mergedCredit = dbCredit
               ? {
                   enabled: dbCredit.enabled !== undefined ? Boolean(dbCredit.enabled) : Boolean(fallbackCredit.enabled),
-                  closingDay: dbCredit.closingDay !== undefined ? dbCredit.closingDay : (fallbackCredit.closingDay ?? null)
+                  closingDay: dbCredit.closingDay !== undefined ? dbCredit.closingDay : (fallbackCredit.closingDay ?? null),
+                  _whatsapp: dbCredit._whatsapp ?? fallbackCredit._whatsapp ?? ''
                 }
               : fallbackCredit;
+            const resolvedWhatsapp = String(s.whatsapp || mergedCredit._whatsapp || prev?.whatsapp || '').trim();
             return {
               id: s.id,
               name: s.name,
@@ -2112,6 +2174,7 @@
               allow_pickup: s.allow_pickup !== undefined ? Boolean(s.allow_pickup) : Boolean(prev?.allow_pickup),
               min_order_delivery: Number(s.min_order_delivery ?? prev?.min_order_delivery ?? 0),
               credit_account: mergedCredit,
+              whatsapp: resolvedWhatsapp,
               image_url: s.image_url || 'https://placehold.co/600x400/EA1D2C/FFFFFF?text=NaPorta',
               addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (prev?.addon_groups || []),
               products: prev?.products || [],
@@ -2219,6 +2282,9 @@
             const resolvedPayLabel = row.payment_label || meta._payLabel || existing?.paymentLabel || (row.pix_code ? 'Pix direto' : 'Na entrega');
             const resolvedPayMethod = row.payment_method || meta._payMethod || existing?.paymentMethod || (String(resolvedPayLabel).toLowerCase().includes('conta mensal') ? 'credit' : (row.pix_code ? 'pix' : 'cash'));
             const resolvedWeighAdjusted = Boolean(meta._weighAdjusted || existing?.weighAdjusted);
+            const resolvedWeighAccepted = Boolean(meta._weighAccepted || existing?.weighAccepted);
+            const resolvedOriginalTotal = Number(meta._originalTotal ?? existing?.originalTotal ?? 0) || null;
+            const resolvedWeighNote = meta._weighNote || existing?.weighNote || '';
             const resolvedCreditPaid = Boolean(meta._creditPaid || existing?.creditPaid);
             const resolvedHasWeighable = Boolean(existing?.hasWeighable || rowItems.some(it => it.productType === 'weighable'));
             localMap.set(row.id, {
@@ -2239,6 +2305,9 @@
               paymentLabel: resolvedPayLabel,
               hasWeighable: resolvedHasWeighable,
               weighAdjusted: resolvedWeighAdjusted,
+              weighAccepted: resolvedWeighAccepted,
+              originalTotal: resolvedOriginalTotal,
+              weighNote: resolvedWeighNote,
               creditPaid: resolvedCreditPaid,
               pixCode: row.pix_code || existing?.pixCode || '',
               createdAt: row.created_at || existing?.createdAt || new Date().toISOString(),
@@ -2280,11 +2349,29 @@
     }
 
     function startPollingFallback() {
-      // Desativado: atualizações funcionam 100% sob demanda via Supabase Realtime (zero polling)
-      if (state.realtimePollTimer) {
-        clearInterval(state.realtimePollTimer);
-        state.realtimePollTimer = null;
-      }
+      if (state.realtimePollTimer) clearInterval(state.realtimePollTimer);
+      state.realtimePollTimer = setInterval(async () => {
+        if (document.hidden || !supabaseClient) return;
+        const onOrdersScreen = (state.mode === 'merchant' && state.merchantAuthenticated && state.merchantTab === 'orders') ||
+          (state.mode === 'customer' && state.customerTab === 'orders' && state.user);
+        if (!onOrdersScreen) return;
+        const before = getSyncSignature();
+        await syncOrdersFromSupabase();
+        if (before !== getSyncSignature()) renderViewIfNotEditing();
+      }, 10000);
+    }
+
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden || !supabaseClient) return;
+      const before = getSyncSignature();
+      await syncOrdersFromSupabase();
+      if (before !== getSyncSignature()) renderViewIfNotEditing();
+    });
+
+    async function manualRefreshMerchantOrders() {
+      showToast('Atualizando pedidos...');
+      await syncOrdersFromSupabase();
+      renderView();
     }
 
     function setupRealtimeSafe() {
@@ -2325,6 +2412,7 @@
             if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') startPollingFallback();
           });
         setupCallSignalingChannel();
+        startPollingFallback();
       } catch (e) {
         startPollingFallback();
       }
@@ -2399,19 +2487,28 @@
     function enterPartnerPanel() {
       state.mode = 'merchant';
       state.merchantTab = 'orders';
+      persistLocalState();
       renderApp();
-      if (state.merchantAuthenticated) showToast('Painel do Parceiro ativado.');
+      if (state.merchantAuthenticated) {
+        syncOrdersFromSupabase().then(() => renderViewIfNotEditing());
+        showToast('Painel do Parceiro ativado.');
+      }
     }
 
     function enterAdminPanel() {
       state.mode = 'admin';
       state.adminTab = 'overview';
+      persistLocalState();
       renderApp();
-      if (state.adminAuthenticated) showToast('Painel Super Admin ativado.');
+      if (state.adminAuthenticated) {
+        syncOrdersFromSupabase().then(() => renderViewIfNotEditing());
+        showToast('Painel Super Admin ativado.');
+      }
     }
 
     function exitToCustomerMode() {
       state.mode = 'customer';
+      persistLocalState();
       renderApp();
     }
 
@@ -2529,7 +2626,7 @@
           <div class="space-y-2.5">
             <div class="flex items-center justify-between">
               <h2 class="text-sm font-black text-graphite">Estabelecimentos em ${esc(shortCity)}</h2>
-              <span class="text-[11px] font-semibold text-gray-400">${visibleStores.length} lojas</span>
+              <span class="text-[11px] font-semibold text-gray-500">${visibleStores.length} lojas</span>
             </div>
 
             ${visibleStores.length === 0
@@ -2539,7 +2636,7 @@
                 return `
                 <button type="button" onclick="openStore('${s.id}')" class="w-full bg-white rounded-2xl p-2.5 border border-gray-200/80 shadow-sm hover:border-brand/40 active:scale-[0.99] transition flex items-center gap-3 text-left">
                   <div class="w-16 h-16 rounded-xl overflow-hidden bg-gray-100 shrink-0 relative">
-                    <img src="${esc(s.image_url)}" onerror="${imgFallback(s.name)}" alt="${esc(s.name)}" class="w-full h-full object-cover ${s.is_open ? '' : 'grayscale opacity-65'}" />
+                    <img loading="lazy" decoding="async" src="${esc(s.image_url)}" onerror="${imgFallback(s.name)}" alt="${esc(s.name)}" class="w-full h-full object-cover ${s.is_open ? '' : 'grayscale opacity-65'}" />
                   </div>
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2">
@@ -2551,9 +2648,9 @@
                       <span class="px-2 py-0.5 rounded-full ${s.is_open ? 'bg-red-50 text-brand' : 'bg-gray-200 text-gray-600'} text-[10px]">
                         ${s.is_open ? 'Aberto' : 'Fechado'}
                       </span>
-                      <span class="text-gray-400">•</span>
+                      <span class="text-gray-500">•</span>
                       <span class="text-gray-500">${esc(s.eta)}</span>
-                      <span class="text-gray-400">•</span>
+                      <span class="text-gray-500">•</span>
                       <span class="${Number(s.delivery_fee || 0) === 0 ? 'text-brand' : 'text-gray-600'}">
                         ${Number(s.delivery_fee || 0) === 0 ? 'Grátis' : formatBRL(s.delivery_fee)}
                       </span>
@@ -2638,7 +2735,7 @@
                 🔒 Loja fechada no momento — você pode ver o cardápio, mas não é possível adicionar itens à sacola agora.
               </div>
             ` : ''}
-            ${state.loadingStoreMenu ? `<div class="text-center text-xs text-gray-400 py-4">Carregando cardápio...</div>` : ''}
+            ${state.loadingStoreMenu ? `<div class="text-center text-xs text-gray-500 py-4">Carregando cardápio...</div>` : ''}
 
             ${sections.length === 0
               ? `<div class="bg-white rounded-2xl p-6 text-center border border-gray-200 text-xs text-gray-500">Esta loja ainda está cadastrando seus produtos.</div>`
@@ -2646,7 +2743,7 @@
                 <div id="store-sec-${idx}" class="space-y-2.5 scroll-mt-28">
                   <div class="flex items-center justify-between">
                     <h3 class="text-sm font-black text-graphite">${esc(sectionTitle)}</h3>
-                    <span class="text-[10px] font-bold text-gray-400">${prods.length} ${prods.length === 1 ? 'item' : 'itens'}</span>
+                    <span class="text-[10px] font-bold text-gray-500">${prods.length} ${prods.length === 1 ? 'item' : 'itens'}</span>
                   </div>
 
                   ${prods.map(p => {
@@ -2677,7 +2774,7 @@
                           </div>
                         </div>
                         <div class="relative w-20 h-20 rounded-xl overflow-hidden bg-gray-100 shrink-0" onclick="event.stopPropagation(); openImageZoom('${esc(imgUrl)}', '${esc(p.name)}')">
-                          <img src="${esc(imgUrl)}" onerror="${imgFallback(p.name)}" alt="${esc(p.name)}" class="w-full h-full object-cover cursor-zoom-in" />
+                          <img loading="lazy" decoding="async" src="${esc(imgUrl)}" onerror="${imgFallback(p.name)}" alt="${esc(p.name)}" class="w-full h-full object-cover cursor-zoom-in" />
                           <span class="absolute bottom-1 right-1 w-5 h-5 rounded-md bg-black/55 text-white text-[10px] flex items-center justify-center">🔍</span>
                         </div>
                       </div>
@@ -2905,7 +3002,7 @@
                           ${priceVal > 0 ? `<div class="text-[11px] font-semibold text-gray-500 mt-0.5">+ ${formatBRL(priceVal)}</div>` : ''}
                         </div>
                         <div class="flex items-center gap-2.5 shrink-0">
-                          ${adImg ? `<img src="${esc(adImg)}" onerror="${imgFallback(it.name)}" onclick="openImageZoom('${esc(adImg)}', '${esc(it.name)}')" alt="${esc(it.name)}" class="w-12 h-12 rounded-xl object-cover bg-surface border border-gray-200 shrink-0 cursor-zoom-in" />` : ''}
+                          ${adImg ? `<img loading="lazy" decoding="async" src="${esc(adImg)}" onerror="${imgFallback(it.name)}" onclick="openImageZoom('${esc(adImg)}', '${esc(it.name)}')" alt="${esc(it.name)}" class="w-12 h-12 rounded-xl object-cover bg-surface border border-gray-200 shrink-0 cursor-zoom-in" />` : ''}
                           ${isSingle ? `
                             <button type="button" onclick="adjustDetailAddon('${it.id}', 1)" aria-label="Selecionar ${esc(it.name)}" class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
                               q > 0 ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white hover:border-brand'
@@ -2934,7 +3031,7 @@
             <div class="space-y-1.5 pt-2 border-t border-gray-100">
               <div class="flex items-center justify-between">
                 <label for="pd-obs-input" class="text-xs font-black text-graphite">Alguma observação?</label>
-                <span id="pd-obs-counter" class="text-[10px] font-bold text-gray-400">${draft.observation.length}/140</span>
+                <span id="pd-obs-counter" class="text-[10px] font-bold text-gray-500">${draft.observation.length}/140</span>
               </div>
               <textarea
                 id="pd-obs-input"
@@ -3053,7 +3150,7 @@
               ? `<div class="bg-white rounded-2xl p-6 text-center border border-gray-200 text-xs text-gray-500">Nenhum resultado encontrado em ${esc(state.city)}.</div>`
               : filtered.map(s => `
                 <button type="button" onclick="openStore('${s.id}')" class="w-full bg-white rounded-2xl p-2.5 border border-gray-200/80 flex items-center gap-3 text-left">
-                  <img src="${esc(s.image_url)}" onerror="${imgFallback(s.name)}" class="w-12 h-12 rounded-xl object-cover shrink-0 bg-gray-100" alt="${esc(s.name)}" />
+                  <img loading="lazy" decoding="async" src="${esc(s.image_url)}" onerror="${imgFallback(s.name)}" class="w-12 h-12 rounded-xl object-cover shrink-0 bg-gray-100" alt="${esc(s.name)}" />
                   <div class="flex-1 min-w-0">
                     <div class="text-xs font-extrabold text-graphite truncate">${esc(s.name)}</div>
                     <div class="text-[11px] text-gray-500">${esc(s.category)} • ${esc(s.eta)}</div>
@@ -3316,11 +3413,11 @@
       if (!Array.isArray(callLogs) || callLogs.length === 0) return '';
       return `
         <div class="bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-2 space-y-1">
-          <div class="text-[10px] font-black uppercase tracking-wider text-gray-400">Registro de chamadas</div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-gray-500">Registro de chamadas</div>
           ${callLogs.slice(0, 3).map(c => `
             <div class="flex items-center justify-between text-[11px] text-graphite">
               <span class="font-semibold">📞 Chamada de voz (${esc(c.durationText)})</span>
-              <span class="text-[10px] text-gray-400 font-bold">${esc(c.timeText)}</span>
+              <span class="text-[10px] text-gray-500 font-bold">${esc(c.timeText)}</span>
             </div>
           `).join('')}
         </div>
@@ -3337,17 +3434,34 @@
         completed: 'Entregue',
         cancelled: 'Cancelado'
       };
-      const recentOrders = state.orders
-        .filter(o => !o.userId || String(o.userId) === String(state.user?.id) || (state.user?.email && o.userEmail === state.user.email))
-        .slice(0, MAX_RECENT_ORDERS);
+      const myOrders = state.orders.filter(
+        o => !o.userId || String(o.userId) === String(state.user?.id) || (state.user?.email && o.userEmail === state.user.email)
+      );
+      const recentOrders = myOrders.slice(0, MAX_RECENT_ORDERS);
+      const myCreditOrders = getCustomerCreditOrders30Days(myOrders);
+      const myCreditOpenTotal = myCreditOrders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
 
       const showPlayPrompt = shouldShowPlayStorePrompt();
       return `
         <div class="p-3.5 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-base font-black text-graphite">Meus Pedidos</h2>
-            <span class="text-[11px] font-bold text-gray-400">Últimos ${recentOrders.length} de ${MAX_RECENT_ORDERS}</span>
+            <span class="text-[11px] font-bold text-gray-500">Últimos ${recentOrders.length} de ${MAX_RECENT_ORDERS}</span>
           </div>
+
+          ${myCreditOrders.length > 0 ? `
+            <div class="bg-white rounded-2xl p-3.5 border border-gray-200/90 shadow-sm flex items-center justify-between gap-2.5">
+              <div class="min-w-0">
+                <div class="text-[10px] font-black uppercase tracking-wider text-brand">Minha Caderneta (30 dias)</div>
+                <div class="text-xs font-extrabold text-graphite mt-0.5">
+                  ${myCreditOrders.length} ${myCreditOrders.length === 1 ? 'pedido anotado' : 'pedidos anotados'} • Em aberto: <strong class="text-brand">${formatBRL(myCreditOpenTotal)}</strong>
+                </div>
+              </div>
+              <button type="button" onclick="openCustomerCreditStatementModal()" class="px-3 py-2 rounded-xl bg-graphite hover:bg-gray-900 text-white text-[11px] font-extrabold shrink-0 transition">
+                📄 Extrato / PDF
+              </button>
+            </div>
+          ` : ''}
 
           ${showPlayPrompt ? `
             <div class="bg-white rounded-2xl p-3.5 border border-brand/25 shadow-sm flex items-start gap-3">
@@ -3380,7 +3494,7 @@
                   <div class="bg-white rounded-2xl p-3.5 border border-gray-200/90 shadow-sm space-y-2.5">
                     <div class="flex items-start justify-between gap-2">
                       <div>
-                        <div class="text-[10px] font-bold text-gray-400">${esc(o.code)} • ${esc(o.paymentLabel || 'Pagamento')}</div>
+                        <div class="text-[10px] font-bold text-gray-500">${esc(o.code)} • ${esc(o.paymentLabel || 'Pagamento')}</div>
                         <div class="text-sm font-black text-graphite">${esc(o.storeName)}</div>
                       </div>
                       <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
@@ -3390,11 +3504,29 @@
                       </span>
                     </div>
 
-                    ${o.weighAdjusted && !isClosed ? `
-                      <div class="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2 text-[11px] text-amber-900 font-bold">
-                        ⚖️ Valor pesado na balança atualizado pela loja para <strong>${formatBRL(o.total)}</strong>. Se não concordar, você pode cancelar abaixo.
-                      </div>
-                    ` : ''}
+                    ${o.weighAdjusted && !isClosed ? (() => {
+                      const orig = Number(o.originalTotal || 0);
+                      const diff = orig > 0 ? Number((Number(o.total || 0) - orig).toFixed(2)) : 0;
+                      const diffTxt = diff === 0 ? '' : (diff > 0 ? ` (+${formatBRL(diff)})` : ` (-${formatBRL(Math.abs(diff))})`);
+                      return o.weighAccepted ? `
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] text-emerald-800 font-bold">
+                          ✓ Peso confirmado por você: <strong>${formatBRL(o.total)}</strong>${orig > 0 ? ` (antes ${formatBRL(orig)}${diffTxt})` : ''}${o.weighNote ? ` • ${esc(o.weighNote)}` : ''}
+                        </div>
+                      ` : `
+                        <div class="bg-amber-50 border border-amber-300 rounded-xl px-3 py-2.5 text-[11px] text-amber-900 space-y-1.5">
+                          <div class="font-black">⚖️ Diferença de peso na balança</div>
+                          <div>
+                            ${orig > 0 ? `Estimado: <span class="line-through text-amber-700">${formatBRL(orig)}</span> → ` : ''}
+                            Novo total: <strong class="text-brand">${formatBRL(o.total)}</strong>${diffTxt ? ` <span class="font-extrabold">${diffTxt}</span>` : ''}
+                          </div>
+                          ${o.weighNote ? `<div class="text-[10px] font-semibold text-amber-800">Obs. da loja: ${esc(o.weighNote)}</div>` : ''}
+                          <div class="flex gap-2 pt-1">
+                            <button type="button" onclick="customerAcceptAdjustedOrder('${o.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold transition">✓ Aceitar peso</button>
+                            <button type="button" onclick="customerCancelAdjustedOrder('${o.id}')" class="flex-1 py-1.5 rounded-lg bg-white hover:bg-red-50 text-brand text-[11px] font-extrabold border border-brand/30 transition">✕ Recusar peso</button>
+                          </div>
+                        </div>
+                      `;
+                    })() : ''}
 
                     ${o.status === 'cancelled' && o.cancelReason ? `
                       <div class="bg-red-50/80 border border-brand/20 rounded-xl px-3 py-2 text-[11px] text-graphite">
@@ -3433,7 +3565,7 @@
 
                     ${isClosed ? `
                       <div class="flex items-center justify-between gap-2 pt-0.5 flex-wrap">
-                        <span class="text-[11px] font-bold text-gray-400">${o.status === 'cancelled' ? 'Pedido cancelado' : 'Chat encerrado (pedido entregue)'}</span>
+                        <span class="text-[11px] font-bold text-gray-500">${o.status === 'cancelled' ? 'Pedido cancelado' : 'Chat encerrado (pedido entregue)'}</span>
                         <div class="flex items-center gap-1.5">
                           ${o.status === 'completed' ? `
                             <button type="button" onclick="reorderFromPastOrder('${o.id}')" class="px-3 py-1.5 rounded-xl bg-graphite hover:bg-gray-900 text-white text-[11px] font-extrabold transition">
@@ -3458,11 +3590,7 @@
                         <button type="button" onclick="startAgoraVoiceCall('${o.id}', '${esc(o.storeName)}')" class="px-3 py-2 rounded-xl bg-graphite text-white text-xs font-extrabold transition">
                           Ligar por Voz
                         </button>
-                        ${canCustomerCancelWeighable ? `
-                          <button type="button" onclick="customerCancelAdjustedOrder('${o.id}')" class="px-3 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-brand text-xs font-extrabold border border-brand/20 transition">
-                            Recusar peso
-                          </button>
-                        ` : ''}
+
                       </div>
                     `}
                   </div>
@@ -3506,19 +3634,19 @@
             </button>
             <button type="button" onclick="openPrivacyPolicyModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-graphite">Política de Privacidade</span>
-              <span class="text-xs text-gray-400">›</span>
+              <span class="text-xs text-gray-500">›</span>
             </button>
             <button type="button" onclick="enterPartnerPanel()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-brand">Entrar no Painel do Parceiro</span>
-              <span class="text-xs text-gray-400">›</span>
+              <span class="text-xs text-gray-500">›</span>
             </button>
             <button type="button" onclick="enterAdminPanel()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-graphite">Acesso Administrativo</span>
-              <span class="text-xs text-gray-400">›</span>
+              <span class="text-xs text-gray-500">›</span>
             </button>
             <button type="button" onclick="logoutAccount()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-gray-600">Sair da conta</span>
-              <span class="text-xs text-gray-400">›</span>
+              <span class="text-xs text-gray-500">›</span>
             </button>
             <button type="button" onclick="openDeleteAccountModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-red-50/40">
               <span class="text-xs font-extrabold text-brand">Excluir minha conta e dados</span>
@@ -3667,7 +3795,7 @@
             </div>
 
             <div class="space-y-1.5">
-              <div class="text-[10px] font-black uppercase tracking-wider text-gray-400">Todas as cidades (IBGE)</div>
+              <div class="text-[10px] font-black uppercase tracking-wider text-gray-500">Todas as cidades (IBGE)</div>
               <div id="city-search-results" class="space-y-1.5"></div>
             </div>
           </div>
@@ -3739,7 +3867,7 @@
               <div class="bg-surface rounded-2xl p-3 border border-gray-200/80">
                 <div class="flex justify-between gap-2">
                   <span class="text-xs font-extrabold text-graphite">${esc(n.title)}</span>
-                  <span class="text-[10px] text-gray-400 shrink-0">${esc(n.time)}</span>
+                  <span class="text-[10px] text-gray-500 shrink-0">${esc(n.time)}</span>
                 </div>
                 <p class="text-[11px] text-gray-600 mt-1">${esc(n.body)}</p>
               </div>
@@ -4040,13 +4168,51 @@
       openCheckoutModal();
     }
 
+    function normalizeWhatsAppDigits(raw) {
+      let digits = String(raw || '').replace(/\D/g, '');
+      if (!digits) return '';
+      if (digits.length === 10 || digits.length === 11) return '55' + digits;
+      if ((digits.length === 12 || digits.length === 13) && digits.startsWith('55')) return digits;
+      return '';
+    }
+
+    function getStoreWhatsAppDigits(store) {
+      if (!store) return '';
+      const fromField = normalizeWhatsAppDigits(store.whatsapp || store.credit_account?._whatsapp || '');
+      if (fromField) return fromField;
+      const pixRaw = String(store.pix_key || '').trim();
+      if (/^\+?\d{10,13}$/.test(pixRaw)) {
+        return normalizeWhatsAppDigits(pixRaw);
+      }
+      return '';
+    }
+
+    function getStoreWhatsAppUrl(store, customText = '') {
+      const full = getStoreWhatsAppDigits(store);
+      if (!full) return '';
+      if (!customText) return `https://wa.me/${full}`;
+      return `https://wa.me/${full}?text=${encodeURIComponent(customText)}`;
+    }
+
+    function copyStoreWhatsAppLink(storeId) {
+      const store = state.stores.find(s => String(s.id) === String(storeId));
+      if (!store) return;
+      const url = getStoreWhatsAppUrl(store);
+      if (!url) {
+        showToast('Salve primeiro o número de WhatsApp da loja.');
+        return;
+      }
+      copyTextSafe(url, 'Link do WhatsApp da loja copiado!');
+    }
+
     function openCustomerSupportWhatsApp(storeId) {
       const store = state.stores.find(s => String(s.id) === String(storeId)) || null;
-      const raw = store?.pix_key && /^\+?\d{10,13}$/.test(String(store.pix_key).trim()) ? store.pix_key : '5564999732957';
-      const digits = String(raw).replace(/\D/g, '');
-      const full = digits.startsWith('55') ? digits : `55${digits}`;
-      const txt = encodeURIComponent(`Olá! Preciso de suporte no pedido da loja ${store?.name || 'NaPorta'}.`);
-      window.open(`https://wa.me/${full}?text=${txt}`, '_blank', 'noopener,noreferrer');
+      const url = getStoreWhatsAppUrl(store, `Olá! Preciso de suporte no pedido da loja ${store?.name || 'NaPorta'}.`);
+      if (!url) {
+        showToast('Esta loja ainda não cadastrou WhatsApp. Use o chat do pedido.');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
 
     function openCheckoutModal() {
@@ -4091,7 +4257,7 @@
             ` : ''}
 
             <div class="space-y-2">
-              <div class="text-[11px] font-black uppercase tracking-wider text-gray-400">${isPickup ? 'Seus Dados para Retirada no Balcão' : `Dados de Entrega (${esc(state.city)})`}</div>
+              <div class="text-[11px] font-black uppercase tracking-wider text-gray-500">${isPickup ? 'Seus Dados para Retirada no Balcão' : `Dados de Entrega (${esc(state.city)})`}</div>
               <div class="grid grid-cols-2 gap-2">
                 <input id="chk-name" required value="${esc(state.deliveryInfo.name || state.user?.name || '')}" placeholder="Seu nome *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
                 <input id="chk-phone" required value="${esc(state.deliveryInfo.phone)}" placeholder="WhatsApp *" class="px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs focus:outline-none focus:bg-white focus:border-brand" />
@@ -4113,7 +4279,7 @@
             </div>
 
             <div class="space-y-1.5">
-              <div class="text-[11px] font-black uppercase tracking-wider text-gray-400">Cupom de Desconto</div>
+              <div class="text-[11px] font-black uppercase tracking-wider text-gray-500">Cupom de Desconto</div>
               ${totals.couponAppliedObj ? `
                 <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
                   <span class="text-xs font-extrabold text-emerald-700">✓ ${esc(totals.couponAppliedObj.code)} (${esc(totals.couponAppliedObj.label)})</span>
@@ -4128,7 +4294,7 @@
             </div>
 
             <div class="space-y-2">
-              <div class="text-[11px] font-black uppercase tracking-wider text-gray-400">Forma de Pagamento</div>
+              <div class="text-[11px] font-black uppercase tracking-wider text-gray-500">Forma de Pagamento</div>
 
               <button type="button" onclick="setCheckoutPayment('pix')" class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition ${
                 pm === 'pix' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'
@@ -4265,9 +4431,11 @@
               ${missingMinDelivery > 0 ? `Mínimo p/ entrega: ${formatBRL(minOrderDelivery)} (faltam ${formatBRL(missingMinDelivery)})` : `Confirmar Pedido • ${formatBRL(totals.total)}`}
             </button>
 
-            <button type="button" onclick="openCustomerSupportWhatsApp('${esc(store?.id || '')}')" class="w-full py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-extrabold border border-emerald-200 transition">
-              💬 Suporte via WhatsApp (troco / dúvidas)
-            </button>
+            ${getStoreWhatsAppDigits(store) ? `
+              <button type="button" onclick="openCustomerSupportWhatsApp('${esc(store?.id || '')}')" class="w-full py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-extrabold border border-emerald-200 transition">
+                💬 Falar com a loja no WhatsApp (troco / dúvidas)
+              </button>
+            ` : ''}
           </form>
         </div>
       `);
@@ -4745,11 +4913,34 @@
       }, 1000);
     }
 
+    // Carrega o SDK do Agora (pesado) apenas quando uma chamada de voz começa
+    let agoraSdkPromise = null;
+    function loadAgoraSdk() {
+      if (window.AgoraRTC) return Promise.resolve(true);
+      if (!agoraSdkPromise) {
+        agoraSdkPromise = new Promise((resolve) => {
+          const el = document.createElement('script');
+          el.src = 'https://download.agora.io/sdk/release/AgoraRTC_N-4.20.2.js';
+          el.async = true;
+          el.onload = () => resolve(!!window.AgoraRTC);
+          el.onerror = () => { agoraSdkPromise = null; resolve(false); };
+          document.head.appendChild(el);
+        });
+      }
+      return agoraSdkPromise;
+    }
+
     async function joinAgoraAudioRoom(orderId) {
       const channelName = `naporta-${String(orderId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`;
       const statusEl = document.getElementById('voice-status-text');
       if (statusEl) statusEl.textContent = 'Conectando áudio...';
       try {
+        const sdkReady = loadAgoraSdk();
+        let bearer = SUPABASE_KEY;
+        try {
+          const sess = supabaseClient ? await supabaseClient.auth.getSession() : null;
+          if (sess?.data?.session?.access_token) bearer = sess.data.session.access_token;
+        } catch (e) {}
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000);
         const resp = await fetch(AGORA_TOKEN_ENDPOINT, {
@@ -4757,13 +4948,14 @@
           headers: {
             'Content-Type': 'application/json',
             'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${SUPABASE_KEY}`
+            'Authorization': `Bearer ${bearer}`
           },
           body: JSON.stringify({ channelName, uid: 0 }),
           signal: controller.signal
         });
         clearTimeout(timeoutId);
         const data = await resp.json();
+        await sdkReady;
 
         if (!window.AgoraRTC || !data?.token) {
           if (statusEl) statusEl.textContent = 'Não foi possível gerar o token de voz.';
@@ -5096,7 +5288,7 @@
                   <input id="np-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'products', 'np-img', 'np-img-status', 'np-img-preview')" />
                   <img id="np-img-preview" alt="Preview" class="hidden w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
                 </div>
-                <div id="np-img-status" class="text-[10px] text-gray-400">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
+                <div id="np-img-status" class="text-[10px] text-gray-500">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
                 <input id="np-img" type="url" placeholder="URL da imagem do produto (opcional)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
               </div>
               <input id="np-desc" placeholder="Descrição curta do item" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
@@ -5113,7 +5305,7 @@
                 <div class="bg-white rounded-2xl p-3 border ${low ? 'border-brand/40' : 'border-gray-200'} space-y-2">
                   <div class="flex items-center justify-between gap-2.5">
                     <div class="flex items-center gap-2.5 min-w-0">
-                      <img src="${esc(p.image_url || store.image_url)}" onerror="${imgFallback(p.name)}" alt="${esc(p.name)}" class="w-12 h-12 rounded-xl object-cover bg-gray-100 shrink-0" />
+                      <img loading="lazy" decoding="async" src="${esc(p.image_url || store.image_url)}" onerror="${imgFallback(p.name)}" alt="${esc(p.name)}" class="w-12 h-12 rounded-xl object-cover bg-gray-100 shrink-0" />
                       <div class="min-w-0">
                         <div class="text-[10px] font-bold text-brand uppercase">${esc(p.section || 'Cardápio')}</div>
                         <div class="text-xs font-extrabold text-graphite truncate">${esc(p.name)}</div>
@@ -5192,7 +5384,7 @@
               <div class="space-y-2 pt-1">
                 <div class="flex items-center justify-between">
                   <span class="text-[11px] font-black text-graphite">Itens deste Grupo (${draft.items.length})</span>
-                  <span class="text-[10px] text-gray-400">Preço 0 = grátis</span>
+                  <span class="text-[10px] text-gray-500">Preço 0 = grátis</span>
                 </div>
 
                 <div class="space-y-2">
@@ -5259,7 +5451,7 @@
                     ${(g.items || []).map(it => `
                       <div class="flex items-center justify-between gap-2 text-[11px] bg-surface px-2.5 py-1.5 rounded-lg">
                         <div class="flex items-center gap-2 min-w-0">
-                          ${it.image_url ? `<img src="${esc(it.image_url)}" onerror="${imgFallback(it.name)}" class="w-7 h-7 rounded-md object-cover shrink-0 border border-gray-200" />` : ''}
+                          ${it.image_url ? `<img loading="lazy" decoding="async" src="${esc(it.image_url)}" onerror="${imgFallback(it.name)}" alt="" class="w-7 h-7 rounded-md object-cover shrink-0 border border-gray-200" />` : ''}
                           <span class="font-semibold text-graphite truncate">${esc(it.name)}</span>
                         </div>
                         <span class="font-bold shrink-0 ${Number(it.price || 0) > 0 ? 'text-brand' : 'text-emerald-700'}">${Number(it.price || 0) > 0 ? `+ ${formatBRL(it.price)}` : 'Grátis'}</span>
@@ -5510,7 +5702,7 @@
                 <input id="st-story-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stories', 'st-story-img', 'st-story-img-status', 'st-story-img-preview')" />
                 <img id="st-story-img-preview" src="${esc(activeStory?.imageUrl || store.image_url)}" alt="Preview" class="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
               </div>
-              <div id="st-story-img-status" class="text-[10px] text-gray-400">Se deixar sem foto nova, usa a capa da loja.</div>
+              <div id="st-story-img-status" class="text-[10px] text-gray-500">Se deixar sem foto nova, usa a capa da loja.</div>
               <input id="st-story-img" type="url" value="${esc(activeStory?.imageUrl || '')}" placeholder="URL da foto do story (opcional)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
 
@@ -5569,7 +5761,7 @@
                 📷 Escolher nova capa da galeria
               </label>
               <input id="m-store-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stores', 'm-store-img', 'm-store-img-status', 'm-store-img-preview')" />
-              <div id="m-store-img-status" class="text-[10px] text-gray-400">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
+              <div id="m-store-img-status" class="text-[10px] text-gray-500">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
               <input id="m-store-img" type="url" value="${esc(store.image_url || '')}" placeholder="URL da foto de capa (opcional)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
 
@@ -5578,8 +5770,22 @@
               <input id="m-store-sub" required maxlength="80" value="${esc(store.subtitle || '')}" placeholder="Ex: Pizzaria Napolitana • Fermentação 48h" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs text-graphite outline-none focus:bg-white focus:border-brand" />
             </div>
 
+            <div class="space-y-1.5 pt-1 border-t border-gray-100">
+              <label class="block text-[10px] font-bold text-gray-500">WhatsApp da Loja (para link de contato e suporte)</label>
+              <input id="m-store-whatsapp" type="tel" value="${esc(store.whatsapp || '')}" placeholder="Ex: (64) 99999-9999" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:bg-white focus:border-brand" />
+              ${getStoreWhatsAppUrl(store) ? `
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
+                  <div class="text-[10px] font-bold text-emerald-800 truncate">Link gerado: <span class="font-mono">${esc(getStoreWhatsAppUrl(store))}</span></div>
+                  <div class="flex gap-1.5">
+                    <button type="button" onclick="copyStoreWhatsAppLink('${store.id}')" class="flex-1 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-700 text-[10px] font-extrabold">Copiar link</button>
+                    <button type="button" onclick="openCustomerSupportWhatsApp('${store.id}')" class="flex-1 py-1.5 rounded-lg bg-emerald-600 text-white text-[10px] font-extrabold">Testar WhatsApp</button>
+                  </div>
+                </div>
+              ` : `<div class="text-[10px] text-gray-500">Informe com DDD para liberar o botão de WhatsApp no checkout e gerar seu link direto.</div>`}
+            </div>
+
             <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
-              Salvar Capa e Descrição
+              Salvar Dados da Loja
             </button>
           </form>
         `;
@@ -5657,8 +5863,11 @@
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="copyStoreShareLink('${store.id}')" title="Copiar link direto para Instagram e WhatsApp" class="px-2 py-1.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-[10px] font-extrabold">🔗 Link</button>
+              <button type="button" onclick="toggleMerchantAutoPrint()" title="Impressão automática de comandas" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
+                state.autoPrintReceipt ? 'bg-red-50 text-brand border border-brand/25' : 'bg-surface text-gray-500'
+              }">🖨️${state.autoPrintReceipt ? ' Auto' : ''}</button>
               <button type="button" onclick="toggleMerchantSound()" title="Alerta sonoro de novos pedidos" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
-                state.soundEnabled ? 'bg-red-50 text-brand' : 'bg-surface text-gray-400'
+                state.soundEnabled ? 'bg-red-50 text-brand' : 'bg-surface text-gray-500'
               }">${state.soundEnabled ? '🔔' : '🔕'}</button>
               <button type="button" onclick="toggleStoreOpen('${store.id}')" class="px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold ${
                 store.is_open ? 'bg-graphite text-white' : 'bg-red-50 text-brand'
@@ -5738,6 +5947,7 @@
       state.merchantAuthenticated = true;
       state.merchantOrdersInitialized = false;
       state.merchantTab = 'orders';
+      persistLocalState();
       setupCallSignalingChannel();
       await syncOrdersFromSupabase();
       checkAndNotifyNewMerchantOrders();
@@ -6098,6 +6308,7 @@
       state.merchantAuthenticated = false;
       state.merchantStoreId = null;
       state.merchantOrdersInitialized = false;
+      safeStorage.remove('naporta_merchant_session');
       renderView();
     }
 
@@ -6275,22 +6486,42 @@
 
       const newImg = (document.getElementById('m-store-img')?.value || '').trim();
       const newSub = (document.getElementById('m-store-sub')?.value || '').trim();
+      const rawWhats = (document.getElementById('m-store-whatsapp')?.value || '').trim();
+
+      if (rawWhats && !normalizeWhatsAppDigits(rawWhats)) {
+        showToast('WhatsApp inválido. Digite DDD + número (ex: 64 99999-9999).');
+        return;
+      }
 
       if (newImg) store.image_url = newImg;
       if (newSub) store.subtitle = newSub;
+      store.whatsapp = rawWhats;
+      store.credit_account = { ...(store.credit_account || { enabled: false, closingDay: null }), _whatsapp: rawWhats };
+      state._savedCreditMap = state._savedCreditMap || {};
+      state._savedCreditMap[store.id] = { ...store.credit_account };
+      try { safeStorage.set('naporta_credit_map', JSON.stringify(state._savedCreditMap)); } catch (e) {}
 
       persistLocalState();
       if (supabaseClient && isUuid(store.id)) {
         try {
-          await supabaseClient.from('stores').update({
+          const { error } = await supabaseClient.from('stores').update({
             image_url: store.image_url,
-            subtitle: store.subtitle
+            subtitle: store.subtitle,
+            whatsapp: rawWhats || null,
+            credit_account: store.credit_account
           }).eq('id', store.id);
+          if (error) {
+            await supabaseClient.from('stores').update({
+              image_url: store.image_url,
+              subtitle: store.subtitle,
+              credit_account: store.credit_account
+            }).eq('id', store.id);
+          }
         } catch (e) {}
       }
 
       renderView();
-      showToast('Capa e descrição da loja atualizadas!');
+      showToast('Dados e WhatsApp da loja salvos!');
     }
 
     async function toggleStoreOpen(storeId) {
@@ -6374,7 +6605,7 @@
                 <input id="ep-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'products', 'ep-img', 'ep-img-status', 'ep-img-preview')" />
                 <img id="ep-img-preview" src="${esc(prod.image_url || store.image_url)}" alt="Preview" class="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
               </div>
-              <div id="ep-img-status" class="text-[10px] text-gray-400">Ou edite a URL da imagem abaixo.</div>
+              <div id="ep-img-status" class="text-[10px] text-gray-500">Ou edite a URL da imagem abaixo.</div>
               <input id="ep-img" type="url" value="${esc(prod.image_url || '')}" placeholder="URL da imagem" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <div>
@@ -6535,6 +6766,11 @@
       if (state.activeChatOrderId === o.id) openChatModal(o.id, state.activeChatRole);
       renderView();
       showToast(msgInfo ? msgInfo.title : `Pedido ${o.code} atualizado!`);
+      if (nextStatus === 'preparing' && state.autoPrintReceipt) {
+        setTimeout(() => {
+          try { printOrderReceipt(o.id); } catch (e) {}
+        }, 180);
+      }
     }
 
     // =========================================================================
@@ -6554,7 +6790,7 @@
               <form onsubmit="submitAdminLogin(event)" class="space-y-2.5" autocomplete="on">
                 <div>
                   <label for="a-login-email" class="block text-[11px] font-bold text-gray-500 mb-1">E-mail administrativo</label>
-                  <input id="a-login-email" name="email" type="email" required autocomplete="username" placeholder="miguelmoreiramartins14@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                  <input id="a-login-email" name="email" type="email" required autocomplete="username" placeholder="Digite seu e-mail administrativo" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <div>
                   <label for="a-login-pass" class="block text-[11px] font-bold text-gray-500 mb-1">Senha do Admin</label>
@@ -6597,7 +6833,7 @@
                     <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-surface border border-gray-200/70">
                       <span class="text-xs font-bold text-graphite">${esc(cat)}</span>
                       ${isTodos
-                        ? `<span class="text-[10px] font-bold text-gray-400">Fixa</span>`
+                        ? `<span class="text-[10px] font-bold text-gray-500">Fixa</span>`
                         : `<button type="button" onclick="removeAdminCategory('${safeCat}')" class="px-2.5 py-1 rounded-lg bg-red-50 text-brand text-[10px] font-extrabold hover:bg-red-100">Remover</button>`
                       }
                     </div>
@@ -6628,6 +6864,7 @@
               <input id="adm-st-eta" value="25-40 min" required placeholder="Tempo (ex: 20-35 min)" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
               <input id="adm-st-pix" required placeholder="Chave Pix da loja" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
+            <input id="adm-st-whatsapp" type="tel" placeholder="WhatsApp da loja com DDD (opcional, ex: 64 99999-9999)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             <div class="space-y-1.5">
               <div class="flex items-center gap-2">
                 <label for="adm-st-img-file" class="flex-1 py-2.5 px-3 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold text-center cursor-pointer transition">
@@ -6636,7 +6873,7 @@
                 <input id="adm-st-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stores', 'adm-st-img', 'adm-st-img-status', 'adm-st-img-preview')" />
                 <img id="adm-st-img-preview" alt="Preview" class="hidden w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
               </div>
-              <div id="adm-st-img-status" class="text-[10px] text-gray-400">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
+              <div id="adm-st-img-status" class="text-[10px] text-gray-500">Envio direto para o Supabase Storage (ou cole uma URL abaixo).</div>
               <input id="adm-st-img" type="url" placeholder="URL da foto/logo da loja (opcional)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <button type="submit" class="w-full py-3 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
@@ -6648,15 +6885,15 @@
         tabContent = `
           <div class="grid grid-cols-3 gap-2">
             <div class="bg-white rounded-2xl p-3 border border-gray-200">
-              <div class="text-[10px] font-bold text-gray-400 uppercase">Lojas</div>
+              <div class="text-[10px] font-bold text-gray-500 uppercase">Lojas</div>
               <div class="text-lg font-black text-graphite">${state.stores.length}</div>
             </div>
             <div class="bg-white rounded-2xl p-3 border border-gray-200">
-              <div class="text-[10px] font-bold text-gray-400 uppercase">Pedidos</div>
+              <div class="text-[10px] font-bold text-gray-500 uppercase">Pedidos</div>
               <div class="text-lg font-black text-graphite">${state.orders.length}</div>
             </div>
             <div class="bg-white rounded-2xl p-3 border border-gray-200">
-              <div class="text-[10px] font-bold text-gray-400 uppercase">Volume</div>
+              <div class="text-[10px] font-bold text-gray-500 uppercase">Volume</div>
               <div class="text-sm font-black text-brand mt-1">${formatBRL(totalRevenue)}</div>
             </div>
           </div>
@@ -6689,7 +6926,7 @@
               <div class="text-xs font-black text-graphite">Super Admin • NaPorta</div>
               <div class="text-[10px] text-gray-500">${esc(state.adminEmail)}</div>
             </div>
-            <button type="button" onclick="state.adminAuthenticated=false; renderView();" class="px-2.5 py-1.5 rounded-xl bg-surface text-gray-600 text-[10px] font-bold">Bloquear</button>
+            <button type="button" onclick="logoutAdminPanel()" class="px-2.5 py-1.5 rounded-xl bg-surface text-gray-600 text-[10px] font-bold">Bloquear</button>
           </div>
 
           <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -6753,6 +6990,7 @@
       const subtitle = (document.getElementById('adm-st-sub')?.value || '').trim();
       const eta = (document.getElementById('adm-st-eta')?.value || '').trim() || '25-40 min';
       const pix_key = (document.getElementById('adm-st-pix')?.value || '').trim();
+      const whatsapp = (document.getElementById('adm-st-whatsapp')?.value || '').trim();
       const image_url = (document.getElementById('adm-st-img')?.value || '').trim() ||
         `https://placehold.co/600x400/EA1D2C/FFFFFF?text=${encodeURIComponent(name.slice(0, 16))}`;
 
@@ -6776,6 +7014,7 @@
           approved: true,
           pix_key: pix_key || 'pix@naporta.com.br',
           pix_name: normalizeAscii(name, 25),
+          credit_account: { enabled: false, closingDay: null, _whatsapp: whatsapp },
           image_url
         })
         .select()
@@ -6806,6 +7045,8 @@
         pix_key_type: pix_key.includes('@') ? 'email' : 'telefone',
         pix_key: pix_key || 'pix@naporta.com.br',
         pix_name: normalizeAscii(name, 25),
+        whatsapp,
+        credit_account: { enabled: false, closingDay: null, _whatsapp: whatsapp },
         image_url,
         addon_groups: [],
         paymentDiscount: getDefaultPaymentDiscount(),
@@ -6854,8 +7095,18 @@
       }
 
       state.adminAuthenticated = true;
+      persistLocalState();
+      await syncOrdersFromSupabase();
       renderView();
       showToast('Acesso administrativo liberado!');
+    }
+
+    function logoutAdminPanel() {
+      state.adminAuthenticated = false;
+      safeStorage.remove('naporta_admin_session');
+      persistLocalState();
+      renderView();
+      showToast('Painel Super Admin bloqueado.');
     }
 
     function openAdminEditStoreModal(storeId) {
@@ -6880,7 +7131,7 @@
                 📷 Trocar capa pela galeria
               </label>
               <input id="adm-edit-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stores', 'adm-edit-img', 'adm-edit-img-status', 'adm-edit-img-preview')" />
-              <div id="adm-edit-img-status" class="text-[10px] text-gray-400">Ou cole a URL da imagem abaixo.</div>
+              <div id="adm-edit-img-status" class="text-[10px] text-gray-500">Ou cole a URL da imagem abaixo.</div>
               <input id="adm-edit-img" type="url" value="${esc(s.image_url || '')}" placeholder="URL da foto de capa" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <div>
@@ -6894,6 +7145,10 @@
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Cidade</label>
               <input id="adm-edit-city" required value="${esc(s.city || state.city)}" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">WhatsApp da loja (com DDD)</label>
+              <input id="adm-edit-whatsapp" type="tel" value="${esc(s.whatsapp || '')}" placeholder="Ex: (64) 99999-9999" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Dia de fechamento da Caderneta (1 a 28 — deixe vazio p/ liberar escolha)</label>
@@ -6922,9 +7177,11 @@
       if (subtitle) s.subtitle = subtitle;
       if (city) s.city = city;
       if (image_url) s.image_url = image_url;
+      const editWhats = (document.getElementById('adm-edit-whatsapp')?.value || '').trim();
+      s.whatsapp = editWhats;
       const closingRaw = (document.getElementById('adm-edit-closing-day')?.value || '').trim();
       const closingNum = closingRaw ? Math.max(1, Math.min(28, parseInt(closingRaw, 10))) : null;
-      s.credit_account = { ...(s.credit_account || { enabled: false }), closingDay: closingNum };
+      s.credit_account = { ...(s.credit_account || { enabled: false }), closingDay: closingNum, _whatsapp: editWhats };
       state._savedCreditMap = state._savedCreditMap || {};
       state._savedCreditMap[s.id] = { ...s.credit_account };
       try { safeStorage.set('naporta_credit_map', JSON.stringify(state._savedCreditMap)); } catch (e) {}
@@ -7017,6 +7274,17 @@
       root.innerHTML = '';
     }
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const zoom = document.getElementById('image-zoom-root');
+      const modal = document.getElementById('modal-root');
+      if (zoom && !zoom.classList.contains('hidden')) { closeImageZoom(); return; }
+      if (modal && !modal.classList.contains('hidden')) {
+        state.activeChatOrderId = null;
+        closeModal();
+      }
+    });
+
     document.getElementById('modal-root').addEventListener('click', (e) => {
       if (e.target.id === 'modal-root') {
         state.activeChatOrderId = null;
@@ -7042,8 +7310,8 @@
 
       return `
         <div class="bg-white rounded-2xl px-3.5 py-2.5 border border-gray-200 flex items-center justify-between gap-2 text-[11px]">
-          <span class="font-extrabold text-graphite">Hoje: ${normalOrders.length} ${normalOrders.length === 1 ? 'pedido' : 'pedidos'}</span>
-          <span class="font-black text-brand">${formatBRL(normalTotal)}</span>
+          <span class="font-extrabold text-graphite">Hoje: ${normalOrders.length} ${normalOrders.length === 1 ? 'pedido' : 'pedidos'} • <strong class="text-brand">${formatBRL(normalTotal)}</strong></span>
+          <button type="button" onclick="manualRefreshMerchantOrders()" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-gray-200 text-graphite text-[10px] font-extrabold transition">↻ Atualizar</button>
         </div>
       `;
     }
@@ -7108,7 +7376,7 @@
               <div>
                 <label class="block text-[10px] font-bold text-gray-500 mb-1">Escolha o dia de fechamento mensal (1 a 28)</label>
                 <input id="cr-closing-day" type="number" min="1" max="28" value="15" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-extrabold outline-none focus:bg-white focus:border-brand" />
-                <div class="text-[10px] text-gray-400 mt-1">Após salvar, o dia fica travado para evitar erros no fechamento.</div>
+                <div class="text-[10px] text-gray-500 mt-1">Após salvar, o dia fica travado para evitar erros no fechamento.</div>
               </div>
             `}
 
@@ -7129,25 +7397,36 @@
               </div>
             </div>
 
+            ${cycleOrders.length > 0 ? `
+              <button type="button" onclick="openCreditStatementModal('${store.id}', '')" class="w-full py-2 rounded-xl bg-surface hover:bg-gray-200 border border-gray-200 text-graphite text-[11px] font-extrabold transition">
+                🖨️ Gerar Comanda / PDF da Caderneta (30 dias)
+              </button>
+            ` : ''}
+
             ${byCustomer.size > 0 ? `
               <div class="bg-surface rounded-xl p-2.5 space-y-2">
-                <div class="text-[10px] font-black uppercase text-gray-400">Em aberto por cliente</div>
+                <div class="text-[10px] font-black uppercase text-gray-500">Em aberto por cliente</div>
                 ${Array.from(byCustomer.entries()).map(([cname, cval]) => `
                   <div class="flex items-center justify-between gap-2 text-xs">
                     <div class="min-w-0">
                       <div class="font-bold text-graphite truncate">${esc(cname)}</div>
                       <div class="text-[11px] font-black text-brand">${formatBRL(cval)}</div>
                     </div>
-                    <button type="button" onclick="openSettleCreditModal('${store.id}', '${esc(cname).replace(/'/g, "\\'")}', ${cval})" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold shrink-0 transition">
-                      ✓ Dar baixa
-                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" onclick="openCreditStatementModal('${store.id}', '${esc(cname).replace(/'/g, "\\'")}')" class="px-2 py-1.5 rounded-xl bg-white hover:bg-gray-100 border border-gray-200 text-graphite text-[10px] font-extrabold transition">
+                        📄 PDF
+                      </button>
+                      <button type="button" onclick="openSettleCreditModal('${store.id}', '${esc(cname).replace(/'/g, "\\'")}', ${cval})" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-extrabold transition">
+                        ✓ Dar baixa
+                      </button>
+                    </div>
                   </div>
                 `).join('')}
               </div>
             ` : ''}
 
             ${cycleOrders.length === 0
-              ? `<div class="text-center text-xs text-gray-400 py-3">Nenhum pedido anotado neste ciclo.</div>`
+              ? `<div class="text-center text-xs text-gray-500 py-3">Nenhum pedido anotado neste ciclo.</div>`
               : cycleOrders.map(o => {
                 const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
                 const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim();
@@ -7237,6 +7516,305 @@
       showToast(`Pedido ${o.code} marcado como pago!`);
     }
 
+    function buildCreditStatementHtml(store, cycle, orders, filterCustomerName = '') {
+      const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const paidSum = orders.filter(o => o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const grandTotal = openSum + paidSum;
+      const nowStr = new Date().toLocaleDateString('pt-BR') + ' às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+      return `
+        <div class="bg-white text-graphite space-y-3 text-xs">
+          <div class="text-center border-b-2 border-dashed border-gray-800 pb-2.5 space-y-0.5">
+            <div class="text-sm font-black uppercase tracking-wide">${esc(store.name)}</div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-brand">Extrato da Caderneta • NaPorta</div>
+            ${filterCustomerName ? `<div class="text-xs font-black mt-1">Cliente: ${esc(filterCustomerName)}</div>` : `<div class="text-[11px] font-bold">Resumo Geral de Clientes</div>`}
+            <div class="text-[10px] text-gray-500">Ciclo: ${cycle.start.toLocaleDateString('pt-BR')} até ${cycle.end.toLocaleDateString('pt-BR')}</div>
+            <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
+          </div>
+
+          <div class="space-y-2 border-b border-dashed border-gray-800 pb-2.5">
+            ${orders.map(o => {
+              const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
+              const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim();
+              const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
+              return `
+                <div class="border-b border-gray-100 pb-1.5 last:border-0 last:pb-0">
+                  <div class="flex items-center justify-between gap-2 font-extrabold text-[11px]">
+                    <span>${dStr} • ${esc(o.code)}${filterCustomerName ? '' : ` • ${esc(cname)}`}</span>
+                    <span class="${o.creditPaid ? 'text-emerald-700 line-through' : 'text-graphite'}">${formatBRL(o.total)}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[10px] text-gray-500 mt-0.5">
+                    <span class="truncate">${(o.items || []).map(i => `${i.qty}x ${esc(i.name)}`).join(', ')}</span>
+                    <span class="font-bold shrink-0 ${o.creditPaid ? 'text-emerald-700' : 'text-brand'}">${o.creditPaid ? 'PAGO' : 'EM ABERTO'}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="space-y-1 text-[11px]">
+            <div class="flex justify-between text-gray-600"><span>Total no período (${orders.length} pedidos)</span><span class="font-bold">${formatBRL(grandTotal)}</span></div>
+            <div class="flex justify-between text-emerald-700"><span>Já recebido / pago</span><span class="font-bold">${formatBRL(paidSum)}</span></div>
+            <div class="flex justify-between text-sm font-black border-t border-gray-300 pt-1.5 mt-1">
+              <span>SALDO EM ABERTO</span>
+              <span class="text-brand">${formatBRL(openSum)}</span>
+            </div>
+          </div>
+
+          <div class="text-center text-[10px] text-gray-500 pt-2 border-t border-dashed border-gray-300">
+            Documento gerado pelo NaPorta Delivery
+          </div>
+        </div>
+      `;
+    }
+
+    function openCreditStatementModal(storeId, filterCustomerName = '') {
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+      const cycle = getCreditCycleRange(store.credit_account?.closingDay || 1);
+      const targetKey = String(filterCustomerName || '').trim().toLowerCase();
+
+      const orders = state.orders.filter(o => {
+        if (o.storeId !== store.id || o.status === 'cancelled') return false;
+        const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
+        if (!isCredit) return false;
+        const t = new Date(o.createdAt || Date.now()).getTime();
+        if (t < cycle.start.getTime() || t > cycle.end.getTime()) return false;
+        if (!targetKey) return true;
+        const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
+        const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim().toLowerCase();
+        return cname === targetKey;
+      });
+
+      if (orders.length === 0) {
+        showToast('Nenhum pedido encontrado para gerar o extrato.');
+        return;
+      }
+
+      const html = buildCreditStatementHtml(store, cycle, orders, filterCustomerName);
+      const safeName = esc(filterCustomerName).replace(/'/g, "\\'");
+
+      openModal(`
+        <div class="w-full max-w-[400px] max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl anim-sheet">
+          <div class="px-4 py-3 bg-graphite text-white flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-[10px] font-black uppercase tracking-wider text-red-300">Comanda / Extrato da Caderneta</div>
+              <div class="text-xs font-black">${filterCustomerName ? esc(filterCustomerName) : esc(store.name)}</div>
+            </div>
+            <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/15 text-white font-bold">✕</button>
+          </div>
+
+          <div class="p-4 overflow-y-auto flex-1 bg-surface">
+            <div class="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs">
+              ${html}
+            </div>
+          </div>
+
+          <div class="p-3.5 bg-white border-t border-gray-200 flex gap-2 shrink-0">
+            <button type="button" onclick="copyCreditStatementText('${store.id}', '${safeName}')" class="px-3.5 py-2.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-xs font-extrabold">
+              Copiar texto
+            </button>
+            <button type="button" onclick="printCreditStatement('${store.id}', '${safeName}')" class="flex-1 py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-md">
+              🖨️ Imprimir / Salvar PDF
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function printCreditStatement(storeId, filterCustomerName = '') {
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+      const cycle = getCreditCycleRange(store.credit_account?.closingDay || 1);
+      const targetKey = String(filterCustomerName || '').trim().toLowerCase();
+      const orders = state.orders.filter(o => {
+        if (o.storeId !== store.id || o.status === 'cancelled') return false;
+        const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
+        if (!isCredit) return false;
+        const t = new Date(o.createdAt || Date.now()).getTime();
+        if (t < cycle.start.getTime() || t > cycle.end.getTime()) return false;
+        if (!targetKey) return true;
+        const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
+        const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim().toLowerCase();
+        return cname === targetKey;
+      });
+      const printRoot = document.getElementById('print-receipt-root');
+      if (!printRoot) return;
+      printRoot.innerHTML = buildCreditStatementHtml(store, cycle, orders, filterCustomerName);
+      try {
+        window.print();
+      } catch (e) {
+        showToast('Use "Copiar texto" se o navegador bloquear a impressão.');
+      }
+    }
+
+    function copyCreditStatementText(storeId, filterCustomerName = '') {
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+      const cycle = getCreditCycleRange(store.credit_account?.closingDay || 1);
+      const targetKey = String(filterCustomerName || '').trim().toLowerCase();
+      const orders = state.orders.filter(o => {
+        if (o.storeId !== store.id || o.status === 'cancelled') return false;
+        const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
+        if (!isCredit) return false;
+        const t = new Date(o.createdAt || Date.now()).getTime();
+        if (t < cycle.start.getTime() || t > cycle.end.getTime()) return false;
+        if (!targetKey) return true;
+        const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
+        const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim().toLowerCase();
+        return cname === targetKey;
+      });
+      const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const lines = [
+        `=== EXTRATO DA CADERNETA • ${store.name} ===`,
+        filterCustomerName ? `Cliente: ${filterCustomerName}` : 'Resumo Geral (30 dias)',
+        `Ciclo: ${cycle.start.toLocaleDateString('pt-BR')} até ${cycle.end.toLocaleDateString('pt-BR')}`,
+        `------------------------------------`,
+        ...orders.map(o => {
+          const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
+          const itemsStr = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
+          return `${dStr} • ${o.code} • ${formatBRL(o.total)} [${o.creditPaid ? 'PAGO' : 'EM ABERTO'}]\n   ${itemsStr}`;
+        }),
+        `------------------------------------`,
+        `SALDO EM ABERTO: ${formatBRL(openSum)}`
+      ];
+      copyTextSafe(lines.join('\n'), 'Extrato da Caderneta copiado!');
+    }
+
+    function getCustomerCreditOrders30Days(ordersList = null) {
+      const base = Array.isArray(ordersList)
+        ? ordersList
+        : state.orders.filter(
+            o => !o.userId || String(o.userId) === String(state.user?.id) || (state.user?.email && o.userEmail === state.user.email)
+          );
+      const cutoff = Date.now() - (30 * 24 * 60 * 60 * 1000);
+      return base.filter(o => {
+        if (o.status === 'cancelled') return false;
+        const isCredit = o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal');
+        if (!isCredit) return false;
+        const t = new Date(o.createdAt || Date.now()).getTime();
+        return t >= cutoff;
+      });
+    }
+
+    function buildCustomerCreditStatementHtml(orders) {
+      const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const paidSum = orders.filter(o => o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const grandTotal = openSum + paidSum;
+      const now = new Date();
+      const start30 = new Date(now.getTime() - (30 * 24 * 60 * 60 * 1000));
+      const nowStr = now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const clientName = state.user?.name || state.deliveryInfo?.name || 'Cliente';
+
+      return `
+        <div class="bg-white text-graphite space-y-3 text-xs">
+          <div class="text-center border-b-2 border-dashed border-gray-800 pb-2.5 space-y-0.5">
+            <div class="text-sm font-black uppercase tracking-wide">Minha Caderneta • NaPorta</div>
+            <div class="text-xs font-black mt-0.5">${esc(clientName)}</div>
+            <div class="text-[10px] text-gray-500">Últimos 30 dias: ${start30.toLocaleDateString('pt-BR')} até ${now.toLocaleDateString('pt-BR')}</div>
+            <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
+          </div>
+
+          <div class="space-y-2 border-b border-dashed border-gray-800 pb-2.5">
+            ${orders.map(o => {
+              const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
+              return `
+                <div class="border-b border-gray-100 pb-1.5 last:border-0 last:pb-0">
+                  <div class="flex items-center justify-between gap-2 font-extrabold text-[11px]">
+                    <span class="truncate">${dStr} • ${esc(o.storeName)} (${esc(o.code)})</span>
+                    <span class="${o.creditPaid ? 'text-emerald-700 line-through' : 'text-graphite'} shrink-0">${formatBRL(o.total)}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 text-[10px] text-gray-500 mt-0.5">
+                    <span class="truncate">${(o.items || []).map(i => `${i.qty}x ${esc(i.name)}`).join(', ')}</span>
+                    <span class="font-bold shrink-0 ${o.creditPaid ? 'text-emerald-700' : 'text-brand'}">${o.creditPaid ? 'PAGO' : 'EM ABERTO'}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="space-y-1 text-[11px]">
+            <div class="flex justify-between text-gray-600"><span>Total anotado (${orders.length} ${orders.length === 1 ? 'pedido' : 'pedidos'})</span><span class="font-bold">${formatBRL(grandTotal)}</span></div>
+            <div class="flex justify-between text-emerald-700"><span>Já pago</span><span class="font-bold">${formatBRL(paidSum)}</span></div>
+            <div class="flex justify-between text-sm font-black border-t border-gray-300 pt-1.5 mt-1">
+              <span>SALDO EM ABERTO</span>
+              <span class="text-brand">${formatBRL(openSum)}</span>
+            </div>
+          </div>
+
+          <div class="text-center text-[10px] text-gray-500 pt-2 border-t border-dashed border-gray-300">
+            Extrato gerado pelo NaPorta Delivery
+          </div>
+        </div>
+      `;
+    }
+
+    function openCustomerCreditStatementModal() {
+      const orders = getCustomerCreditOrders30Days();
+      if (orders.length === 0) {
+        showToast('Nenhum pedido anotado na Caderneta nos últimos 30 dias.');
+        return;
+      }
+      const html = buildCustomerCreditStatementHtml(orders);
+
+      openModal(`
+        <div class="w-full max-w-[400px] max-h-[90vh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl anim-sheet">
+          <div class="px-4 py-3 bg-graphite text-white flex items-center justify-between shrink-0">
+            <div>
+              <div class="text-[10px] font-black uppercase tracking-wider text-red-300">Meu Extrato da Caderneta</div>
+              <div class="text-xs font-black">Últimos 30 dias</div>
+            </div>
+            <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-white/15 text-white font-bold">✕</button>
+          </div>
+
+          <div class="p-4 overflow-y-auto flex-1 bg-surface">
+            <div class="bg-white border border-gray-300 rounded-2xl p-4 shadow-xs">
+              ${html}
+            </div>
+          </div>
+
+          <div class="p-3.5 bg-white border-t border-gray-200 flex gap-2 shrink-0">
+            <button type="button" onclick="copyCustomerCreditStatementText()" class="px-3.5 py-2.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-xs font-extrabold">
+              Copiar texto
+            </button>
+            <button type="button" onclick="printCustomerCreditStatement()" class="flex-1 py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-md">
+              🖨️ Imprimir / Salvar PDF
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function printCustomerCreditStatement() {
+      const orders = getCustomerCreditOrders30Days();
+      if (orders.length === 0) return;
+      const printRoot = document.getElementById('print-receipt-root');
+      if (!printRoot) return;
+      printRoot.innerHTML = buildCustomerCreditStatementHtml(orders);
+      try {
+        window.print();
+      } catch (e) {
+        showToast('Use "Copiar texto" se o navegador bloquear a impressão.');
+      }
+    }
+
+    function copyCustomerCreditStatementText() {
+      const orders = getCustomerCreditOrders30Days();
+      if (orders.length === 0) return;
+      const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
+      const lines = [
+        `=== MINHA CADERNETA (30 DIAS) • NAPORTA ===`,
+        ...orders.map(o => {
+          const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
+          const itemsStr = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
+          return `${dStr} • ${o.storeName} (${o.code}) • ${formatBRL(o.total)} [${o.creditPaid ? 'PAGO' : 'EM ABERTO'}]\n   ${itemsStr}`;
+        }),
+        `------------------------------------`,
+        `SALDO EM ABERTO: ${formatBRL(openSum)}`
+      ];
+      copyTextSafe(lines.join('\n'), 'Extrato copiado!');
+    }
+
     async function saveMerchantCreditSettings(ev, storeId) {
       ev.preventDefault();
       const store = state.stores.find(s => s.id === storeId);
@@ -7271,9 +7849,16 @@
             <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-surface text-graphite font-bold">✕</button>
           </div>
           <form onsubmit="saveWeighableOrderTotal(event, '${o.id}')" class="space-y-3">
+            <div class="bg-surface rounded-xl px-3 py-2 text-[11px] text-gray-600">
+              Valor estimado atual: <strong class="text-graphite">${formatBRL(o.originalTotal || o.total)}</strong>
+            </div>
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Novo valor total após pesagem (R$)</label>
               <input id="weigh-new-total" type="number" step="0.01" min="0.50" required value="${Number(o.total || 0).toFixed(2)}" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-sm font-black text-graphite outline-none focus:bg-white focus:border-brand" />
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-gray-500 mb-1">Detalhe do peso (opcional, ex: 1,18 kg na balança)</label>
+              <input id="weigh-note" type="text" maxlength="80" value="${esc(o.weighNote || '')}" placeholder="Ex: Deu 1,18 kg na balança" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">Salvar e notificar cliente</button>
           </form>
@@ -7286,18 +7871,28 @@
       const o = state.orders.find(x => x.id === orderId);
       if (!o) return;
       const newTotal = parseFloat(String(document.getElementById('weigh-new-total')?.value || '0').replace(',', '.'));
+      const weighNote = (document.getElementById('weigh-note')?.value || '').trim();
       if (!Number.isFinite(newTotal) || newTotal <= 0) return;
 
+      if (!o.originalTotal) o.originalTotal = Number(o.total || 0);
       o.total = Number(newTotal.toFixed(2));
+      o.weighNote = weighNote;
       o.weighAdjusted = true;
-      const msg = `⚖️ Valor pesado na balança atualizado para ${formatBRL(o.total)}. Se preferir, você pode recusar/cancelar no app.`;
+      o.weighAccepted = false;
+
+      const diff = Number((o.total - o.originalTotal).toFixed(2));
+      const diffTxt = diff === 0 ? '' : (diff > 0 ? ` (+${formatBRL(diff)})` : ` (-${formatBRL(Math.abs(diff))})`);
+      const msg = `⚖️ Valor na balança atualizado: de ${formatBRL(o.originalTotal)} para ${formatBRL(o.total)}${diffTxt}${weighNote ? ` (${weighNote})` : ''}. Confirme ou recuse no app.`;
       o.messages = o.messages || [];
       o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: msg, created_at: new Date().toISOString() });
-      triggerSystemOrBarNotification(`Pedido ${o.code}: valor da balança atualizado`, `Novo total: ${formatBRL(o.total)}.`);
+      triggerSystemOrBarNotification(`Pedido ${o.code}: valor da balança atualizado`, `De ${formatBRL(o.originalTotal)} para ${formatBRL(o.total)}${diffTxt}.`);
       persistLocalState();
 
       if (Array.isArray(o.items) && o.items[0]) {
         o.items[0]._weighAdjusted = true;
+        o.items[0]._weighAccepted = false;
+        o.items[0]._originalTotal = o.originalTotal;
+        o.items[0]._weighNote = weighNote;
       }
       if (supabaseClient && isUuid(o.id)) {
         try {
@@ -7308,6 +7903,25 @@
       closeModal();
       renderView();
       showToast(`Valor atualizado para ${formatBRL(o.total)} e cliente notificado!`);
+    }
+
+    async function customerAcceptAdjustedOrder(orderId) {
+      const o = state.orders.find(x => x.id === orderId);
+      if (!o) return;
+      o.weighAccepted = true;
+      if (Array.isArray(o.items) && o.items[0]) o.items[0]._weighAccepted = true;
+      const msg = `✅ Cliente aceitou o valor da balança (${formatBRL(o.total)}) no pedido ${o.code}.`;
+      o.messages = o.messages || [];
+      o.messages.push({ id: 'm-' + Date.now(), sender: 'customer', content: msg, created_at: new Date().toISOString() });
+      persistLocalState();
+      if (supabaseClient && isUuid(o.id)) {
+        try {
+          await supabaseClient.from('orders').update({ items: o.items }).eq('id', o.id);
+          await supabaseClient.from('messages').insert({ order_id: o.id, content: msg, sender_role: 'customer' });
+        } catch (e) {}
+      }
+      renderView();
+      showToast('Valor da balança confirmado!');
     }
 
     async function customerCancelAdjustedOrder(orderId) {
@@ -7411,7 +8025,7 @@
                 <input id="ad-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'ads', 'ad-img', 'ad-img-status', 'ad-img-preview')" />
                 <img id="ad-img-preview" alt="Preview" class="hidden w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
               </div>
-              <div id="ad-img-status" class="text-[10px] text-gray-400">Ou cole a URL do banner abaixo.</div>
+              <div id="ad-img-status" class="text-[10px] text-gray-500">Ou cole a URL do banner abaixo.</div>
               <input id="ad-img" type="url" required placeholder="URL da imagem do banner *" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:border-brand" />
             </div>
             <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold">+ Adicionar Anúncio</button>
@@ -7419,11 +8033,11 @@
 
           <div class="space-y-2">
             ${(cfg.ads || []).length === 0
-              ? `<div class="bg-white rounded-2xl p-5 text-center border border-gray-200 text-xs text-gray-400">Nenhum anúncio cadastrado ainda.</div>`
+              ? `<div class="bg-white rounded-2xl p-5 text-center border border-gray-200 text-xs text-gray-500">Nenhum anúncio cadastrado ainda.</div>`
               : cfg.ads.map(ad => `
                 <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center justify-between gap-2.5">
                   <div class="flex items-center gap-2.5 min-w-0">
-                    <img src="${esc(ad.imageUrl)}" onerror="${imgFallback(ad.title)}" class="w-12 h-12 rounded-xl object-cover bg-gray-100 shrink-0" />
+                    <img loading="lazy" decoding="async" src="${esc(ad.imageUrl)}" onerror="${imgFallback(ad.title)}" alt="" class="w-12 h-12 rounded-xl object-cover bg-gray-100 shrink-0" />
                     <div class="min-w-0">
                       <div class="text-xs font-extrabold text-graphite truncate">${esc(ad.title)}</div>
                       <div class="text-[10px] text-gray-500">Horário: ${String(ad.startHour).padStart(2,'0')}h às ${String(ad.endHour).padStart(2,'0')}h</div>
