@@ -40,7 +40,6 @@
 
   <!-- Supabase JS v2 & QRCode (Agora Web SDK v4 carregado sob demanda) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 
   <style>
     * { -webkit-tap-highlight-color: transparent; }
@@ -1028,9 +1027,35 @@
       }
     }
 
-    function drawLocalQRCode(canvasId, text) {
+    function safeHttpUrl(url, fallback = '') {
+      const raw = String(url || '').trim();
+      if (!raw) return fallback;
+      if (/^(https?:\/\/|data:image\/|\.?\/)/i.test(raw)) return raw;
+      return fallback;
+    }
+
+    let qrCodeSdkPromise = null;
+    function loadQrCodeSdk() {
+      if (typeof window.qrcode === 'function') return Promise.resolve(true);
+      if (!qrCodeSdkPromise) {
+        qrCodeSdkPromise = new Promise((resolve) => {
+          const el = document.createElement('script');
+          el.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+          el.async = true;
+          el.onload = () => resolve(typeof window.qrcode === 'function');
+          el.onerror = () => { qrCodeSdkPromise = null; resolve(false); };
+          document.head.appendChild(el);
+        });
+      }
+      return qrCodeSdkPromise;
+    }
+
+    async function drawLocalQRCode(canvasId, text) {
       const canvas = document.getElementById(canvasId);
       if (!canvas) return;
+      if (typeof window.qrcode !== 'function') {
+        await loadQrCodeSdk();
+      }
       const ctx = canvas.getContext('2d');
 
       // QR Code real padrão EMVCo/Banco Central via qrcode-generator
@@ -1295,6 +1320,46 @@
       }
     }
 
+    async function compressImageForUpload(file, maxDimension = 1080, quality = 0.80) {
+      if (!file || !file.type || !file.type.startsWith('image/')) return file;
+      if (file.type === 'image/gif' || file.size <= 140 * 1024) return file;
+      return new Promise((resolve) => {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          try {
+            URL.revokeObjectURL(objUrl);
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (!w || !h) { resolve(file); return; }
+            if (w > maxDimension || h > maxDimension) {
+              if (w >= h) { h = Math.round((h * maxDimension) / w); w = maxDimension; }
+              else { w = Math.round((w * maxDimension) / h); h = maxDimension; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (!blob || blob.size >= file.size) { resolve(file); return; }
+              const baseName = (file.name || 'imagem').replace(/\.[^.]+$/, '');
+              resolve(new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' }));
+            }, 'image/jpeg', quality);
+          } catch (e) {
+            resolve(file);
+          }
+        };
+        img.onerror = () => {
+          try { URL.revokeObjectURL(objUrl); } catch (e) {}
+          resolve(file);
+        };
+        img.src = objUrl;
+      });
+    }
+
     async function uploadImageToSupabaseStorage(inputEl, folder, targetUrlInputId, statusElId, previewImgId) {
       const file = inputEl?.files?.[0];
       if (!file) return;
@@ -1306,14 +1371,16 @@
         showToast('Selecione um arquivo de imagem válido.');
         return;
       }
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('A imagem deve ter no máximo 5 MB.');
+      if (file.size > 12 * 1024 * 1024) {
+        showToast('A imagem original deve ter no máximo 12 MB.');
         return;
       }
 
       if (previewEl) {
         try {
-          previewEl.src = URL.createObjectURL(file);
+          const prevUrl = URL.createObjectURL(file);
+          previewEl.onload = () => { try { URL.revokeObjectURL(prevUrl); } catch (e) {} };
+          previewEl.src = prevUrl;
           previewEl.classList.remove('hidden');
         } catch (e) {}
       }
@@ -1325,17 +1392,28 @@
       }
 
       if (statusEl) {
-        statusEl.textContent = 'Enviando foto da galeria...';
+        statusEl.textContent = 'Otimizando e enviando foto...';
         statusEl.className = 'text-[10px] font-bold text-gray-500';
       }
 
       try {
-        const extRaw = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const maxDim = folder === 'stories' || folder === 'stores' ? 1200 : 960;
+        const optimizedFile = await compressImageForUpload(file, maxDim, 0.80);
+        if (optimizedFile.size > 5 * 1024 * 1024) {
+          if (statusEl) {
+            statusEl.textContent = 'Imagem ainda acima de 5 MB. Escolha outra foto.';
+            statusEl.className = 'text-[10px] font-bold text-brand';
+          }
+          showToast('A imagem otimizada ainda passou de 5 MB.');
+          return;
+        }
+
+        const extRaw = (optimizedFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
         const ext = extRaw || 'jpg';
         const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { error: uploadErr } = await supabaseClient.storage
           .from(STORAGE_BUCKET)
-          .upload(filePath, file, { cacheControl: '3600', upsert: false, contentType: file.type });
+          .upload(filePath, optimizedFile, { cacheControl: '3600', upsert: false, contentType: optimizedFile.type || 'image/jpeg' });
 
         if (uploadErr) {
           if (statusEl) {
@@ -1350,11 +1428,12 @@
         if (pub?.publicUrl && urlInput) {
           urlInput.value = pub.publicUrl;
         }
+        const kb = Math.max(1, Math.round(optimizedFile.size / 1024));
         if (statusEl) {
-          statusEl.textContent = 'Foto enviada para o Supabase ✓';
+          statusEl.textContent = `Foto otimizada e enviada ✓ (${kb} KB)`;
           statusEl.className = 'text-[10px] font-extrabold text-emerald-600';
         }
-        showToast('Foto enviada com sucesso!');
+        showToast(`Foto enviada (${kb} KB)!`);
       } catch (e) {
         if (statusEl) {
           statusEl.textContent = 'Falha no envio. Você pode colar uma URL abaixo.';
@@ -1795,39 +1874,66 @@
       }
     }
 
+    const MAX_STORE_STORIES = 3;
+
+    function getActiveStoreStories(store) {
+      if (!store || !store.story) return [];
+      const rawList = Array.isArray(store.story)
+        ? store.story
+        : (Array.isArray(store.story.items)
+            ? store.story.items
+            : (store.story.active ? [store.story] : []));
+      const nowMs = Date.now();
+      const ttlMs = 24 * 60 * 60 * 1000;
+      return rawList
+        .filter(item => {
+          if (!item || item.active === false) return false;
+          const t = item.createdAt ? new Date(item.createdAt).getTime() : nowMs;
+          return Number.isFinite(t) && (nowMs - t) <= ttlMs;
+        })
+        .slice(0, MAX_STORE_STORIES)
+        .map((item, idx) => ({
+          id: item.id || `st-${idx}-${item.createdAt || ''}`,
+          active: true,
+          imageUrl: safeHttpUrl(item.imageUrl, store.image_url),
+          tag: String(item.tag || 'Novidade').slice(0, 18),
+          caption: String(item.caption || '').slice(0, 110),
+          createdAt: item.createdAt || new Date().toISOString()
+        }));
+    }
+
     function getActiveStoreStory(store) {
-      if (!store || !store.story || !store.story.active) return null;
-      const createdAt = store.story.createdAt ? new Date(store.story.createdAt).getTime() : Date.now();
-      const ageMs = Date.now() - createdAt;
-      if (ageMs > 24 * 60 * 60 * 1000) return null; // Expira após 24h
-      return store.story;
+      const list = getActiveStoreStories(store);
+      return list.length > 0 ? list[0] : null;
     }
 
     function renderHomeStoriesStrip(cityStores) {
-      const activeStories = cityStores
-        .map(s => ({ store: s, story: getActiveStoreStory(s) }))
-        .filter(item => Boolean(item.story));
+      const activeStores = cityStores
+        .map(s => ({ store: s, stories: getActiveStoreStories(s) }))
+        .filter(item => item.stories.length > 0);
 
-      if (activeStories.length === 0) return '';
+      if (activeStores.length === 0) return '';
 
       return `
         <div class="space-y-1.5">
           <div class="flex items-center justify-between px-0.5">
             <span class="text-[10px] font-black uppercase tracking-wider text-gray-500">Novidades de hoje</span>
-            <span class="text-[10px] font-bold text-brand">${activeStories.length} ${activeStories.length === 1 ? 'loja' : 'lojas'}</span>
+            <span class="text-[10px] font-bold text-brand">${activeStores.length} ${activeStores.length === 1 ? 'loja' : 'lojas'}</span>
           </div>
           <div class="flex items-start gap-2.5 overflow-x-auto no-scrollbar pb-0.5">
-            ${activeStories.map(({ store, story }) => {
-              const storyKey = `${store.id}:${story.createdAt || ''}`;
-              const seen = state.viewedStoryIds.includes(storyKey);
+            ${activeStores.map(({ store, stories }) => {
+              const latest = stories[stories.length - 1];
+              const allSeen = stories.every(st => state.viewedStoryIds.includes(`${store.id}:${st.id}:${st.createdAt || ''}`));
+              const firstUnseenIdx = Math.max(0, stories.findIndex(st => !state.viewedStoryIds.includes(`${store.id}:${st.id}:${st.createdAt || ''}`)));
               return `
-                <button type="button" onclick="openStoreStoryViewer('${store.id}')" class="shrink-0 w-[68px] flex flex-col items-center gap-1 text-center group">
-                  <div class="p-[2px] rounded-full ${seen ? 'bg-gray-300' : 'bg-gradient-to-tr from-brand via-red-500 to-amber-400'}">
-                    <div class="w-13 h-13 w-[52px] h-[52px] rounded-full p-[2px] bg-white overflow-hidden">
-                      <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="w-full h-full rounded-full object-cover group-active:scale-95 transition" />
+                <button type="button" onclick="openStoreStoryViewer('${store.id}', ${firstUnseenIdx})" class="shrink-0 w-[68px] flex flex-col items-center gap-1 text-center group">
+                  <div class="relative p-[2px] rounded-full ${allSeen ? 'bg-gray-300' : 'bg-gradient-to-tr from-brand via-red-500 to-amber-400'}">
+                    <div class="w-[52px] h-[52px] rounded-full p-[2px] bg-white overflow-hidden">
+                      <img loading="lazy" decoding="async" src="${esc(latest.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="w-full h-full rounded-full object-cover group-active:scale-95 transition" />
                     </div>
+                    ${stories.length > 1 ? `<span class="absolute -bottom-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-graphite text-white text-[9px] font-black border border-white flex items-center justify-center">${stories.length}</span>` : ''}
                   </div>
-                  <span class="text-[10px] font-extrabold text-graphite truncate w-full leading-tight">${esc(story.tag || store.name.split(' ')[0])}</span>
+                  <span class="text-[10px] font-extrabold text-graphite truncate w-full leading-tight">${esc(latest.tag || store.name.split(' ')[0])}</span>
                 </button>
               `;
             }).join('')}
@@ -1836,41 +1942,62 @@
       `;
     }
 
-    function openStoreStoryViewer(storeId) {
+    function openStoreStoryViewer(storeId, index = 0) {
       const store = state.stores.find(s => s.id === storeId);
-      const story = getActiveStoreStory(store);
-      if (!store || !story) return;
+      const stories = getActiveStoreStories(store);
+      if (!store || stories.length === 0) return;
 
-      const storyKey = `${store.id}:${story.createdAt || ''}`;
+      const safeIdx = Math.max(0, Math.min(stories.length - 1, Number(index) || 0));
+      const story = stories[safeIdx];
+
+      const storyKey = `${store.id}:${story.id}:${story.createdAt || ''}`;
       if (!state.viewedStoryIds.includes(storyKey)) {
         state.viewedStoryIds.push(storyKey);
       }
 
       if (state.storyViewerTimer) clearTimeout(state.storyViewerTimer);
       state.storyViewerTimer = setTimeout(() => {
-        closeStoryViewer();
-      }, 7000);
+        if (safeIdx + 1 < stories.length) {
+          openStoreStoryViewer(store.id, safeIdx + 1);
+        } else {
+          closeStoryViewer();
+        }
+      }, 6500);
 
       const created = story.createdAt ? new Date(story.createdAt) : new Date();
       const timeStr = created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const prevIdx = safeIdx > 0 ? safeIdx - 1 : 0;
+      const nextAction = safeIdx + 1 < stories.length
+        ? `openStoreStoryViewer('${store.id}', ${safeIdx + 1})`
+        : `closeStoryViewer()`;
 
       openModal(`
-        <div class="w-full max-w-[410px] h-[82vh] max-h-[660px] bg-graphite text-white rounded-3xl overflow-hidden shadow-2xl relative flex flex-col justify-between anim-sheet">
+        <div class="w-full max-w-[410px] h-[82vh] max-h-[660px] bg-graphite text-white rounded-3xl overflow-hidden shadow-2xl relative flex flex-col justify-between anim-sheet select-none">
           <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-45" />
           <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="absolute inset-0 w-full h-full object-contain" />
           <div class="absolute inset-0 bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none"></div>
 
-          <!-- Topo do Story -->
-          <div class="relative z-10 p-3.5 space-y-2.5">
-            <div class="w-full h-1 rounded-full bg-white/30 overflow-hidden">
-              <div class="h-full bg-white w-full"></div>
+          <!-- Zonas invisíveis de toque para voltar / avançar (estilo Instagram) -->
+          <div class="absolute inset-y-16 inset-x-0 z-10 flex">
+            <button type="button" aria-label="Story anterior" onclick="openStoreStoryViewer('${store.id}', ${prevIdx})" class="w-1/3 h-full bg-transparent focus:outline-none"></button>
+            <button type="button" aria-label="Próximo story" onclick="${nextAction}" class="w-2/3 h-full bg-transparent focus:outline-none"></button>
+          </div>
+
+          <!-- Topo do Story com barrinhas segmentadas -->
+          <div class="relative z-20 p-3.5 space-y-2.5">
+            <div class="flex items-center gap-1.5">
+              ${stories.map((_, i) => `
+                <div class="flex-1 h-1 rounded-full bg-white/30 overflow-hidden">
+                  <div class="h-full bg-white transition-all duration-200 ${i <= safeIdx ? 'w-full' : 'w-0'}"></div>
+                </div>
+              `).join('')}
             </div>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 min-w-0">
                 <img src="${esc(store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="w-9 h-9 rounded-full object-cover border border-white/60 shrink-0" />
                 <div class="min-w-0 leading-tight">
                   <div class="text-xs font-black truncate">${esc(store.name)}</div>
-                  <div class="text-[10px] text-white/80">Hoje às ${timeStr} • ${store.is_open ? 'Aberta agora' : 'Fechada'}</div>
+                  <div class="text-[10px] text-white/80">Hoje às ${timeStr} • ${safeIdx + 1}/${stories.length} • ${store.is_open ? 'Aberta agora' : 'Fechada'}</div>
                 </div>
               </div>
               <button type="button" onclick="closeStoryViewer()" class="w-8 h-8 rounded-full bg-black/45 text-white font-bold shrink-0">✕</button>
@@ -1878,7 +2005,7 @@
           </div>
 
           <!-- Rodapé com aviso curto + CTA direto para a loja -->
-          <div class="relative z-10 p-4 space-y-3">
+          <div class="relative z-20 p-4 space-y-3">
             ${story.tag ? `<span class="inline-block px-2.5 py-0.5 rounded-full bg-brand text-white text-[10px] font-black uppercase">${esc(story.tag)}</span>` : ''}
             ${story.caption ? `<p class="text-sm font-extrabold leading-snug drop-shadow">${esc(story.caption)}</p>` : ''}
             <button type="button" onclick="closeStoryViewer(); openStore('${store.id}');" class="w-full py-3 rounded-2xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-lg transition">
@@ -1903,17 +2030,28 @@
       const store = state.stores.find(s => s.id === storeId);
       if (!store) return;
 
-      const imageUrl = (document.getElementById('st-story-img')?.value || '').trim() || store.image_url;
+      const currentStories = getActiveStoreStories(store);
+      if (currentStories.length >= MAX_STORE_STORIES) {
+        showToast(`Limite de ${MAX_STORE_STORIES} stories ativos atingido. Remova um para publicar outro.`);
+        return;
+      }
+
+      const rawUrl = (document.getElementById('st-story-img')?.value || '').trim();
+      const imageUrl = safeHttpUrl(rawUrl, store.image_url);
       const tag = (document.getElementById('st-story-tag')?.value || '').trim().slice(0, 18) || 'Novidade';
       const caption = (document.getElementById('st-story-caption')?.value || '').trim().slice(0, 110);
 
-      store.story = {
+      const newItem = {
+        id: 'st-' + Date.now(),
         active: true,
         imageUrl,
         tag,
         caption,
         createdAt: new Date().toISOString()
       };
+
+      const nextList = [...currentStories, newItem].slice(-MAX_STORE_STORIES);
+      store.story = { active: true, items: nextList };
       persistLocalState();
 
       if (supabaseClient && isUuid(store.id)) {
@@ -1923,7 +2061,24 @@
       }
 
       renderView();
-      showToast('Story publicado na vitrine por 24h!');
+      showToast(`Story ${nextList.length}/${MAX_STORE_STORIES} publicado na vitrine por 24h!`);
+    }
+
+    async function removeMerchantStoryById(storeId, storyId) {
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+      const remaining = getActiveStoreStories(store).filter(st => st.id !== storyId);
+      store.story = remaining.length > 0 ? { active: true, items: remaining } : null;
+      persistLocalState();
+
+      if (supabaseClient && isUuid(store.id)) {
+        try {
+          await supabaseClient.from('stores').update({ story: store.story }).eq('id', store.id);
+        } catch (e) {}
+      }
+
+      renderView();
+      showToast('Story removido.');
     }
 
     async function removeMerchantStory(storeId) {
@@ -1939,7 +2094,7 @@
       }
 
       renderView();
-      showToast('Story encerrado.');
+      showToast('Todos os stories foram encerrados.');
     }
 
     // =========================================================================
@@ -3112,6 +3267,7 @@
         productId: prod.id,
         name: prod.name,
         price: Number((Number(prod.price || 0) + addonsUnitTotal).toFixed(2)),
+        addonsTotal: Number(addonsUnitTotal.toFixed(2)),
         qty: draft.qty,
         productType: prod.product_type || 'fixed',
         details: detailsParts.join(' • ')
@@ -4567,18 +4723,18 @@
           } else if (nextStock <= (prod.minStock ?? 3)) {
             triggerSystemOrBarNotification(`Estoque acabando: ${prod.name}`, `Restam apenas ${nextStock} unidade(s) de "${prod.name}" na ${store.name}.`);
           }
-          if (supabaseClient && isUuid(prod.id)) {
-            supabaseClient.from('products').update({ stock: nextStock, available: prod.available }).eq('id', prod.id).then(() => {}).catch(() => {});
-          }
         }
       });
 
       let createdId = 'ord-' + Date.now();
+      let finalServerTotal = total;
       const resolvedCustomerName = state.checkout.paymentMethod === 'credit' ? creditNoteName : (d.name || state.user?.name || 'Cliente');
       const itemsPayload = state.cart.map((i, idx) => ({
+        productId: isUuid(i.productId) ? i.productId : null,
         name: i.name,
         qty: i.qty,
         price: i.price,
+        addonsTotal: Number(i.addonsTotal || 0),
         productType: i.productType || 'fixed',
         details: i.details || '',
         ...(idx === 0 ? {
@@ -4589,35 +4745,48 @@
         } : {})
       }));
 
+      const totalDiscountApplied = Number(((totals.couponProductDiscount || 0) + (totals.shippingDiscount || 0) + (totals.paymentDiscount || 0)).toFixed(2));
+
       if (supabaseClient && isUuid(store.id)) {
-        const baseOrderRow = {
-          store_id: store.id,
-          user_id: String(state.user.id),
-          items: itemsPayload,
-          total,
-          status: 'pending',
-          delivery_address: fullAddress,
-          pix_code: pixCode || null
-        };
-        let { data, error: orderErr } = await supabaseClient
-          .from('orders')
-          .insert({
-            ...baseOrderRow,
-            payment_method: state.checkout.paymentMethod,
-            payment_label: paymentLabel
-          })
-          .select()
-          .single();
-        if (orderErr && (String(orderErr.message || '').includes('column') || orderErr.code === '42703' || orderErr.code === 'PGRST204')) {
-          const retry = await supabaseClient.from('orders').insert(baseOrderRow).select().single();
-          data = retry.data;
-          orderErr = retry.error;
-        }
-        if (orderErr) {
-          showToast('Erro ao enviar pedido: ' + (orderErr.message || 'tente novamente.'));
+        const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('create_order', {
+          p_store_id: store.id,
+          p_items: itemsPayload,
+          p_delivery_address: fullAddress,
+          p_is_pickup: isPickup,
+          p_pix_code: pixCode || null,
+          p_discount_total: totalDiscountApplied
+        });
+
+        if (!rpcErr && rpcData) {
+          const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+          if (row?.id) createdId = row.id;
+          if (row?.total !== undefined && row?.total !== null) {
+            finalServerTotal = Number(row.total);
+          }
+        } else if (rpcErr && (rpcErr.code === 'PGRST202' || String(rpcErr.message || '').includes('Could not find the function'))) {
+          // Fallback caso o SQL da função create_order ainda não tenha sido rodado no Supabase
+          const { data, error: orderErr } = await supabaseClient
+            .from('orders')
+            .insert({
+              store_id: store.id,
+              user_id: String(state.user.id),
+              items: itemsPayload,
+              total,
+              status: 'pending',
+              delivery_address: fullAddress,
+              pix_code: pixCode || null
+            })
+            .select()
+            .single();
+          if (orderErr) {
+            showToast('Erro ao enviar pedido: ' + (orderErr.message || 'tente novamente.'));
+            return;
+          }
+          if (data?.id) createdId = data.id;
+        } else {
+          showToast('Erro ao enviar pedido: ' + (rpcErr?.message || 'tente novamente.'));
           return;
         }
-        if (data?.id) createdId = data.id;
       }
 
       const newOrder = {
@@ -4629,7 +4798,7 @@
         userEmail: state.user?.email || '',
         items: itemsPayload,
         deliveryFee: fee,
-        total,
+        total: finalServerTotal,
         discountSummary,
         status: 'pending',
         cancelReason: '',
@@ -5681,59 +5850,98 @@
           </form>
         `;
       } else if (state.merchantTab === 'stories') {
-        const activeStory = getActiveStoreStory(store);
+        const activeStories = getActiveStoreStories(store);
+        const canAddMore = activeStories.length < MAX_STORE_STORIES;
         content = `
-          <form onsubmit="saveMerchantStory(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3.5">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="text-xs font-black text-graphite">Story Rápido na Vitrine (24h)</div>
-                <p class="text-[11px] text-gray-500 mt-0.5">Aparece no topo da tela inicial para clientes da sua cidade com botão direto para pedir.</p>
+          <div class="space-y-3">
+            ${activeStories.length > 0 ? `
+              <div class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-black text-graphite">Stories no Ar (${activeStories.length}/${MAX_STORE_STORIES})</div>
+                    <div class="text-[10px] text-gray-500">Cada story some sozinho após 24 horas.</div>
+                  </div>
+                  ${activeStories.length > 1 ? `
+                    <button type="button" onclick="removeMerchantStory('${store.id}')" class="px-2.5 py-1 rounded-lg bg-surface hover:bg-gray-200 text-gray-600 text-[10px] font-extrabold">
+                      Encerrar todos
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="space-y-2">
+                  ${activeStories.map((st, idx) => {
+                    const tStr = new Date(st.createdAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                    return `
+                      <div class="flex items-center gap-2.5 bg-surface border border-gray-200/80 rounded-xl p-2">
+                        <img loading="lazy" decoding="async" src="${esc(st.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" onclick="openStoreStoryViewer('${store.id}', ${idx})" alt="${esc(st.tag)}" class="w-12 h-12 rounded-xl object-cover border border-gray-200 shrink-0 cursor-pointer" />
+                        <div class="flex-1 min-w-0">
+                          <div class="flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-brand/10 text-brand text-[9px] font-black uppercase">${esc(st.tag)}</span>
+                            <span class="text-[10px] text-gray-500 font-semibold">às ${tStr}</span>
+                          </div>
+                          <div class="text-[11px] font-bold text-graphite truncate mt-0.5">${esc(st.caption || 'Sem frase adicional')}</div>
+                        </div>
+                        <button type="button" onclick="removeMerchantStoryById('${store.id}', '${esc(st.id)}')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-brand text-[10px] font-extrabold shrink-0">
+                          Excluir
+                        </button>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
               </div>
-              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${activeStory ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-200 text-gray-600'}">
-                ${activeStory ? 'No ar' : 'Inativo'}
-              </span>
-            </div>
+            ` : ''}
 
-            <div class="space-y-1.5">
-              <div class="flex items-center gap-2">
-                <label for="st-story-img-file" class="flex-1 py-2.5 px-3 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold text-center cursor-pointer transition">
-                  📷 Escolher foto da galeria
-                </label>
-                <input id="st-story-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stories', 'st-story-img', 'st-story-img-status', 'st-story-img-preview')" />
-                <img id="st-story-img-preview" src="${esc(activeStory?.imageUrl || store.image_url)}" alt="Preview" class="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
-              </div>
-              <div id="st-story-img-status" class="text-[10px] text-gray-500">Se deixar sem foto nova, usa a capa da loja.</div>
-              <input id="st-story-img" type="url" value="${esc(activeStory?.imageUrl || '')}" placeholder="URL da foto do story (opcional)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
-            </div>
+            ${canAddMore ? `
+              <form onsubmit="saveMerchantStory(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-black text-graphite">+ Novo Story na Vitrine (${activeStories.length}/${MAX_STORE_STORIES})</div>
+                    <p class="text-[11px] text-gray-500 mt-0.5">Fotos são comprimidas automaticamente para abrir rápido no 4G.</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${activeStories.length > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-200 text-gray-600'}">
+                    ${activeStories.length}/${MAX_STORE_STORIES}
+                  </span>
+                </div>
 
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-[10px] font-bold text-gray-500 mb-1">Selo curto (até 18 letras)</label>
-                <input id="st-story-tag" required maxlength="18" value="${esc(activeStory?.tag || 'Forno aceso')}" placeholder="Ex: Forno aceso" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold outline-none focus:bg-white focus:border-brand" />
-              </div>
-              <div class="flex items-end gap-1 flex-wrap">
-                ${['Forno aceso', 'Saindo agora', 'Novidade'].map(preset => `
-                  <button type="button" onclick="document.getElementById('st-story-tag').value='${preset}'" class="px-2 py-1.5 rounded-lg bg-surface hover:bg-gray-200 text-[10px] font-bold text-graphite border border-gray-200">${preset}</button>
-                `).join('')}
-              </div>
-            </div>
+                <div class="space-y-1.5">
+                  <div class="flex items-center gap-2">
+                    <label for="st-story-img-file" class="flex-1 py-2.5 px-3 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold text-center cursor-pointer transition">
+                      📷 Escolher foto da galeria
+                    </label>
+                    <input id="st-story-img-file" type="file" accept="image/*" class="hidden" onchange="uploadImageToSupabaseStorage(this, 'stories', 'st-story-img', 'st-story-img-status', 'st-story-img-preview')" />
+                    <img id="st-story-img-preview" src="${esc(store.image_url)}" alt="Preview" class="w-10 h-10 rounded-xl object-cover border border-gray-200 shrink-0" />
+                  </div>
+                  <div id="st-story-img-status" class="text-[10px] text-gray-500">Compressão automática ativa • Se deixar sem foto nova, usa a capa da loja.</div>
+                  <input id="st-story-img" type="url" value="" placeholder="URL da foto do story (opcional)" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                </div>
 
-            <div>
-              <label class="block text-[10px] font-bold text-gray-500 mb-1">Frase curta do aviso (opcional)</label>
-              <input id="st-story-caption" maxlength="110" value="${esc(activeStory?.caption || '')}" placeholder="Ex: Pizzas napolitanas saindo quentinhas agora!" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
-            </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[10px] font-bold text-gray-500 mb-1">Selo curto (até 18 letras)</label>
+                    <input id="st-story-tag" required maxlength="18" value="Forno aceso" placeholder="Ex: Forno aceso" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs font-bold outline-none focus:bg-white focus:border-brand" />
+                  </div>
+                  <div class="flex items-end gap-1 flex-wrap">
+                    ${['Forno aceso', 'Saindo agora', 'Novidade'].map(preset => `
+                      <button type="button" onclick="document.getElementById('st-story-tag').value='${preset}'" class="px-2 py-1.5 rounded-lg bg-surface hover:bg-gray-200 text-[10px] font-bold text-graphite border border-gray-200">${preset}</button>
+                    `).join('')}
+                  </div>
+                </div>
 
-            <div class="flex gap-2">
-              <button type="submit" class="flex-1 py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
-                ${activeStory ? 'Atualizar Story' : 'Publicar Story (24h)'}
-              </button>
-              ${activeStory ? `
-                <button type="button" onclick="removeMerchantStory('${store.id}')" class="px-3.5 py-2.5 rounded-xl bg-surface hover:bg-gray-200 text-gray-600 text-xs font-extrabold">
-                  Encerrar
+                <div>
+                  <label class="block text-[10px] font-bold text-gray-500 mb-1">Frase curta do aviso (opcional)</label>
+                  <input id="st-story-caption" maxlength="110" value="" placeholder="Ex: Pizzas napolitanas saindo quentinhas agora!" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                </div>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
+                  + Publicar Story (${activeStories.length + 1}/${MAX_STORE_STORIES})
                 </button>
-              ` : ''}
-            </div>
-          </form>
+              </form>
+            ` : `
+              <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-center space-y-1">
+                <div class="text-xs font-black text-amber-900">Limite de ${MAX_STORE_STORIES} stories atingido</div>
+                <p class="text-[11px] text-amber-800">Exclua um dos stories acima para publicar um novo agora, ou aguarde expirar em 24h.</p>
+              </div>
+            `}
+          </div>
         `;
       } else if (state.merchantTab === 'appearance') {
         content = `
@@ -6039,12 +6247,13 @@
       }
 
       try {
-        showToast('Enviando foto do adicional...');
-        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+        showToast('Otimizando e enviando foto...');
+        const optimizedFile = await compressImageForUpload(file, 720, 0.80);
+        const ext = (optimizedFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
         const filePath = `addons/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
         const { error: uploadErr } = await supabaseClient.storage
           .from(STORAGE_BUCKET)
-          .upload(filePath, file, { cacheControl: '3600', upsert: false, contentType: file.type });
+          .upload(filePath, optimizedFile, { cacheControl: '3600', upsert: false, contentType: optimizedFile.type || 'image/jpeg' });
         if (uploadErr) {
           showToast('Erro ao enviar foto: ' + (uploadErr.message || 'confira o bucket naporta-media'));
           return;
