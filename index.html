@@ -2104,7 +2104,7 @@
       state.stores = [];
       loadSavedLocalState();
       syncStoresOpenBySchedule(true);
-      renderApp();
+      try { renderApp(); } catch (e) {}
 
       if (state.scheduleTimer) clearInterval(state.scheduleTimer);
       state.scheduleTimer = setInterval(() => {
@@ -2148,7 +2148,7 @@
               applyAuthUser(session.user);
               if (state.passwordRecoveryActive) {
                 renderApp();
-              } else if (state.mode === 'customer' && !isUserEditingForm()) {
+              } else if ((state.mode === 'customer' || (state.mode === 'merchant' && state.merchantAuthenticated)) && !isUserEditingForm()) {
                 syncOrdersFromSupabase().then(() => renderViewIfNotEditing());
               }
             }
@@ -2513,7 +2513,7 @@
         const before = getSyncSignature();
         await syncOrdersFromSupabase();
         if (before !== getSyncSignature()) renderViewIfNotEditing();
-      }, 10000);
+      }, 5000);
     }
 
     document.addEventListener('visibilitychange', async () => {
@@ -5418,6 +5418,17 @@
       }
 
       const store = state.stores.find(s => s.id === state.merchantStoreId) || state.stores[0];
+      if (!store) {
+        return `
+          <div class="p-4 pt-10">
+            <div class="bg-white rounded-3xl border border-gray-200 p-6 text-center space-y-3 shadow-sm">
+              <div class="w-10 h-10 rounded-full border-4 border-brand/25 border-t-brand animate-spin mx-auto"></div>
+              <div class="text-sm font-black text-graphite">Carregando painel da loja...</div>
+              <p class="text-xs text-gray-500">Sincronizando dados e pedidos com o servidor.</p>
+            </div>
+          </div>
+        `;
+      }
       const storeOrders = state.orders.filter(o => o.storeId === store.id).slice(0, MAX_RECENT_ORDERS);
       const lowStockProducts = (store.products || []).filter(p => !p.is_marmitex && (p.stock ?? 12) <= (p.minStock ?? 3));
 
