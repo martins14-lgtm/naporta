@@ -97,6 +97,13 @@
         font-size: 12px !important;
         line-height: 1.4 !important;
       }
+      #print-receipt-root.print-statement-mode {
+        max-width: 180mm !important;
+        padding: 10mm 8mm !important;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+        font-size: 13px !important;
+        line-height: 1.45 !important;
+      }
     }
   </style>
 </head>
@@ -644,6 +651,7 @@
       adminEmail: 'miguelmoreiramartins14@gmail.com',
       soundEnabled: safeStorage.get('naporta_sound_enabled') !== '0',
       autoPrintReceipt: safeStorage.get('naporta_auto_print_receipt') === '1',
+      printMode: safeStorage.get('naporta_print_mode') || 'manual',
       audioCtx: null,
       knownMerchantOrderIds: [],
       merchantOrdersInitialized: false,
@@ -1283,13 +1291,108 @@
       renderView();
     }
 
-    function toggleMerchantAutoPrint() {
-      state.autoPrintReceipt = !state.autoPrintReceipt;
+    function openMerchantPrintSettingsModal() {
+      const m = state.printMode || 'manual';
+      openModal(`
+        <div class="w-full max-w-[390px] bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 anim-sheet">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="text-[10px] font-black uppercase tracking-wider text-brand">Painel do Parceiro</div>
+              <h3 class="text-base font-black text-graphite">Impressão de Comandas</h3>
+            </div>
+            <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-surface text-graphite font-bold">✕</button>
+          </div>
+
+          <div class="space-y-2">
+            <button type="button" onclick="setMerchantPrintMode('manual')" class="w-full p-3 rounded-2xl border-2 text-left transition ${m === 'manual' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black text-graphite">1. Manual (Padrão • Recomendado)</span>
+                ${m === 'manual' ? '<span class="px-2 py-0.5 rounded-full bg-brand text-white text-[9px] font-black">ATIVO</span>' : ''}
+              </div>
+              <p class="text-[11px] text-gray-500 mt-1">Nunca sai da tela sozinho. Toca o alerta sonoro e você imprime quando tocar em <strong>🖨️ Comanda</strong>.</p>
+            </button>
+
+            <button type="button" onclick="setMerchantPrintMode('rawbt')" class="w-full p-3 rounded-2xl border-2 text-left transition ${m === 'rawbt' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black text-graphite">2. Térmica Bluetooth (RawBT • Opcional)</span>
+                ${m === 'rawbt' ? '<span class="px-2 py-0.5 rounded-full bg-brand text-white text-[9px] font-black">ATIVO</span>' : ''}
+              </div>
+              <p class="text-[11px] text-gray-500 mt-1">Envia direto para impressora térmica 58mm/80mm no Android via app <strong>RawBT</strong>, sem abrir tela de PDF.</p>
+            </button>
+
+            <button type="button" onclick="setMerchantPrintMode('kiosk')" class="w-full p-3 rounded-2xl border-2 text-left transition ${m === 'kiosk' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black text-graphite">3. Automática no PC / Caixa (Opcional)</span>
+                ${m === 'kiosk' ? '<span class="px-2 py-0.5 rounded-full bg-brand text-white text-[9px] font-black">ATIVO</span>' : ''}
+              </div>
+              <p class="text-[11px] text-gray-500 mt-1">Dispara a impressão do navegador automaticamente (ideal para computador com Chrome em modo <code>--kiosk-printing</code>).</p>
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function setMerchantPrintMode(mode) {
+      const valid = ['manual', 'rawbt', 'kiosk'].includes(mode) ? mode : 'manual';
+      state.printMode = valid;
+      state.autoPrintReceipt = valid !== 'manual';
+      safeStorage.set('naporta_print_mode', valid);
       safeStorage.set('naporta_auto_print_receipt', state.autoPrintReceipt ? '1' : '0');
-      showToast(state.autoPrintReceipt
-        ? 'Impressão automática ativada! A comanda abrirá ao aceitar ou receber pedidos.'
-        : 'Impressão automática desativada.');
+      closeModal();
       renderView();
+      const msgs = {
+        manual: 'Impressão definida como Manual (padrão no celular).',
+        rawbt: 'Impressora Térmica (RawBT) ativada!',
+        kiosk: 'Impressão automática no PC ativada!'
+      };
+      showToast(msgs[valid]);
+    }
+
+    function toggleMerchantAutoPrint() {
+      openMerchantPrintSettingsModal();
+    }
+
+    function buildPlainReceiptTextForThermal(order, store) {
+      const created = order.createdAt ? new Date(order.createdAt) : new Date();
+      const dateStr = created.toLocaleDateString('pt-BR');
+      const timeStr = created.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const lines = [
+        '================================',
+        normalizeAscii(store?.name || order.storeName, 32),
+        'COMANDA DE PEDIDO - NAPORTA',
+        `PEDIDO: ${order.code}  ${dateStr} ${timeStr}`,
+        '================================',
+        ...(order.items || []).flatMap(it => {
+          const itemLine = `${it.qty}x ${normalizeAscii(it.name, 22)} ${formatBRL(Number(it.price || 0) * Number(it.qty || 1))}`;
+          return it.details ? [itemLine, `  > ${normalizeAscii(it.details, 30)}`] : [itemLine];
+        }),
+        '--------------------------------',
+        order.discountSummary ? `DESC: ${normalizeAscii(order.discountSummary, 28)}` : '',
+        `TOTAL: ${formatBRL(order.total)}`,
+        `PAGTO: ${normalizeAscii(order.paymentLabel || 'A combinar', 26)}`,
+        '--------------------------------',
+        'ENTREGA:',
+        normalizeAscii(order.deliveryAddress || 'Retirada no balcao', 96),
+        '================================',
+        '',
+        '',
+        ''
+      ].filter((l, i, arr) => l !== '' || i >= arr.length - 3);
+      return lines.join('\n');
+    }
+
+    function sendReceiptToRawBT(order, store) {
+      try {
+        const text = buildPlainReceiptTextForThermal(order, store);
+        const bytes = new TextEncoder().encode(text);
+        let binary = '';
+        bytes.forEach(b => { binary += String.fromCharCode(b); });
+        const b64 = btoa(binary);
+        window.location.href = 'rawbt:base64,' + b64;
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     function checkAndNotifyNewMerchantOrders() {
@@ -1312,7 +1415,7 @@
       });
       if (newestOrder) {
         playNewOrderAlertSound();
-        if (state.autoPrintReceipt && !document.hidden) {
+        if ((state.printMode === 'rawbt' || state.printMode === 'kiosk') && !document.hidden) {
           setTimeout(() => {
             try { printOrderReceipt(newestOrder.id); } catch (e) {}
           }, 450);
@@ -1860,12 +1963,20 @@
       copyTextSafe(lines.join('\n'), 'Comanda copiada!');
     }
 
-    function printOrderReceipt(orderId) {
+    function printOrderReceipt(orderId, forceBrowser = false) {
       const order = state.orders.find(o => o.id === orderId);
       if (!order) return;
       const store = state.stores.find(s => s.id === order.storeId);
+      if (!forceBrowser && state.printMode === 'rawbt') {
+        const ok = sendReceiptToRawBT(order, store);
+        if (ok) {
+          showToast('Comanda enviada para a impressora térmica (RawBT)!');
+          return;
+        }
+      }
       const printRoot = document.getElementById('print-receipt-root');
       if (!printRoot) return;
+      printRoot.classList.remove('print-statement-mode');
       printRoot.innerHTML = buildCleanOrderReceiptHtml(order, store);
       try {
         window.print();
@@ -6090,9 +6201,9 @@
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <button type="button" onclick="copyStoreShareLink('${store.id}')" title="Copiar link direto para Instagram e WhatsApp" class="px-2 py-1.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-[10px] font-extrabold">🔗 Link</button>
-              <button type="button" onclick="toggleMerchantAutoPrint()" title="Impressão automática de comandas" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
-                state.autoPrintReceipt ? 'bg-red-50 text-brand border border-brand/25' : 'bg-surface text-gray-500'
-              }">🖨️${state.autoPrintReceipt ? ' Auto' : ''}</button>
+              <button type="button" onclick="openMerchantPrintSettingsModal()" title="Configurar impressão de comandas" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
+                state.printMode !== 'manual' ? 'bg-red-50 text-brand border border-brand/25' : 'bg-surface text-gray-500'
+              }">🖨️${state.printMode === 'rawbt' ? ' Térmica' : (state.printMode === 'kiosk' ? ' PC' : '')}</button>
               <button type="button" onclick="toggleMerchantSound()" title="Alerta sonoro de novos pedidos" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
                 state.soundEnabled ? 'bg-red-50 text-brand' : 'bg-surface text-gray-500'
               }">${state.soundEnabled ? '🔔' : '🔕'}</button>
@@ -7009,7 +7120,7 @@
       if (state.activeChatOrderId === o.id) openChatModal(o.id, state.activeChatRole);
       renderView();
       showToast(msgInfo ? msgInfo.title : `Pedido ${o.code} atualizado!`);
-      if (nextStatus === 'preparing' && state.autoPrintReceipt) {
+      if (nextStatus === 'preparing' && (state.printMode === 'rawbt' || state.printMode === 'kiosk')) {
         setTimeout(() => {
           try { printOrderReceipt(o.id); } catch (e) {}
         }, 180);
@@ -7759,6 +7870,58 @@
       showToast(`Pedido ${o.code} marcado como pago!`);
     }
 
+    function renderDetailedCreditOrderBlock(o, headerTitle) {
+      const dt = new Date(o.createdAt || Date.now());
+      const dStr = dt.toLocaleDateString('pt-BR');
+      const tStr = dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      const items = Array.isArray(o.items) ? o.items : [];
+      const itemsSum = Number(items.reduce((s, it) => s + (Number(it.price || 0) * Number(it.qty || 1)), 0).toFixed(2));
+      const orderTotal = Number(o.total || 0);
+      const inferredFee = Number((orderTotal - itemsSum).toFixed(2));
+      const feeVal = o.deliveryFee !== undefined ? Number(o.deliveryFee || 0) : (inferredFee > 0 ? inferredFee : 0);
+
+      return `
+        <div class="border border-gray-200 rounded-xl p-2.5 space-y-1.5 break-inside-avoid">
+          <div class="flex items-center justify-between gap-2 border-b border-gray-100 pb-1.5">
+            <div class="min-w-0">
+              <div class="font-extrabold text-[11px] text-graphite truncate">${headerTitle}</div>
+              <div class="text-[10px] text-gray-500">${dStr} às ${tStr}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[9px] font-black shrink-0 ${o.creditPaid ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-brand'}">
+              ${o.creditPaid ? 'PAGO' : 'EM ABERTO'}
+            </span>
+          </div>
+
+          <div class="space-y-1">
+            ${items.map(it => {
+              const qty = Number(it.qty || 1);
+              const unit = Number(it.price || 0);
+              const lineTotal = Number((unit * qty).toFixed(2));
+              return `
+                <div class="text-[10px] leading-snug">
+                  <div class="flex items-start justify-between gap-2">
+                    <span class="text-graphite font-semibold">${qty}x ${esc(it.name)}${qty > 1 ? ` <span class="text-gray-400">(${formatBRL(unit)} un.)</span>` : ''}</span>
+                    <span class="font-bold text-graphite shrink-0">${formatBRL(lineTotal)}</span>
+                  </div>
+                  ${it.details ? `<div class="text-[9px] text-gray-500 pl-2">${esc(it.details)}</div>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="border-t border-dashed border-gray-200 pt-1 space-y-0.5 text-[10px]">
+            ${feeVal > 0 ? `<div class="flex justify-between text-gray-500"><span>Taxa de entrega</span><span>${formatBRL(feeVal)}</span></div>` : ''}
+            ${o.discountSummary ? `<div class="flex justify-between text-emerald-700 font-semibold"><span>Desconto</span><span>${esc(o.discountSummary)}</span></div>` : ''}
+            ${o.weighAdjusted ? `<div class="text-[9px] text-amber-700 font-semibold">⚖️ Valor ajustado na balança${o.weighNote ? `: ${esc(o.weighNote)}` : ''}</div>` : ''}
+            <div class="flex justify-between font-black text-[11px] pt-0.5">
+              <span class="text-graphite">Subtotal do pedido</span>
+              <span class="${o.creditPaid ? 'text-emerald-700 line-through' : 'text-brand'}">${formatBRL(orderTotal)}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function buildCreditStatementHtml(store, cycle, orders, filterCustomerName = '') {
       const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
       const paidSum = orders.filter(o => o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
@@ -7769,43 +7932,32 @@
         <div class="bg-white text-graphite space-y-3 text-xs">
           <div class="text-center border-b-2 border-dashed border-gray-800 pb-2.5 space-y-0.5">
             <div class="text-sm font-black uppercase tracking-wide">${esc(store.name)}</div>
-            <div class="text-[10px] font-extrabold uppercase tracking-wider text-brand">Extrato da Caderneta • NaPorta</div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-brand">Extrato Detalhado da Caderneta • NaPorta</div>
             ${filterCustomerName ? `<div class="text-xs font-black mt-1">Cliente: ${esc(filterCustomerName)}</div>` : `<div class="text-[11px] font-bold">Resumo Geral de Clientes</div>`}
             <div class="text-[10px] text-gray-500">Ciclo: ${cycle.start.toLocaleDateString('pt-BR')} até ${cycle.end.toLocaleDateString('pt-BR')}</div>
             <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
           </div>
 
-          <div class="space-y-2 border-b border-dashed border-gray-800 pb-2.5">
+          <div class="space-y-2 border-b border-dashed border-gray-800 pb-3">
             ${orders.map(o => {
               const noteMatch = String(o.paymentLabel || '').match(/Anotar em:\s*([^)]+)/i);
               const cname = (noteMatch?.[1] || o.customerName || 'Cliente').trim();
-              const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
-              return `
-                <div class="border-b border-gray-100 pb-1.5 last:border-0 last:pb-0">
-                  <div class="flex items-center justify-between gap-2 font-extrabold text-[11px]">
-                    <span>${dStr} • ${esc(o.code)}${filterCustomerName ? '' : ` • ${esc(cname)}`}</span>
-                    <span class="${o.creditPaid ? 'text-emerald-700 line-through' : 'text-graphite'}">${formatBRL(o.total)}</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 text-[10px] text-gray-500 mt-0.5">
-                    <span class="truncate">${(o.items || []).map(i => `${i.qty}x ${esc(i.name)}`).join(', ')}</span>
-                    <span class="font-bold shrink-0 ${o.creditPaid ? 'text-emerald-700' : 'text-brand'}">${o.creditPaid ? 'PAGO' : 'EM ABERTO'}</span>
-                  </div>
-                </div>
-              `;
+              const title = `${esc(o.code)}${filterCustomerName ? '' : ` • ${esc(cname)}`}`;
+              return renderDetailedCreditOrderBlock(o, title);
             }).join('')}
           </div>
 
           <div class="space-y-1 text-[11px]">
-            <div class="flex justify-between text-gray-600"><span>Total no período (${orders.length} pedidos)</span><span class="font-bold">${formatBRL(grandTotal)}</span></div>
-            <div class="flex justify-between text-emerald-700"><span>Já recebido / pago</span><span class="font-bold">${formatBRL(paidSum)}</span></div>
+            <div class="flex justify-between text-gray-600"><span>Total anotado (${orders.length} ${orders.length === 1 ? 'pedido' : 'pedidos'})</span><span class="font-bold">${formatBRL(grandTotal)}</span></div>
+            <div class="flex justify-between text-emerald-700"><span>Já pago</span><span class="font-bold">${formatBRL(paidSum)}</span></div>
             <div class="flex justify-between text-sm font-black border-t border-gray-300 pt-1.5 mt-1">
               <span>SALDO EM ABERTO</span>
               <span class="text-brand">${formatBRL(openSum)}</span>
             </div>
           </div>
 
-          <div class="text-center text-[10px] text-gray-500 pt-2 border-t border-dashed border-gray-300">
-            Documento gerado pelo NaPorta Delivery
+          <div class="text-center text-[10px] text-gray-500 pt-1">
+            Extrato gerado pelo NaPorta Delivery
           </div>
         </div>
       `;
@@ -7883,6 +8035,7 @@
       });
       const printRoot = document.getElementById('print-receipt-root');
       if (!printRoot) return;
+      printRoot.classList.add('print-statement-mode');
       printRoot.innerHTML = buildCreditStatementHtml(store, cycle, orders, filterCustomerName);
       try {
         window.print();
@@ -7958,22 +8111,8 @@
             <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
           </div>
 
-          <div class="space-y-2 border-b border-dashed border-gray-800 pb-2.5">
-            ${orders.map(o => {
-              const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
-              return `
-                <div class="border-b border-gray-100 pb-1.5 last:border-0 last:pb-0">
-                  <div class="flex items-center justify-between gap-2 font-extrabold text-[11px]">
-                    <span class="truncate">${dStr} • ${esc(o.storeName)} (${esc(o.code)})</span>
-                    <span class="${o.creditPaid ? 'text-emerald-700 line-through' : 'text-graphite'} shrink-0">${formatBRL(o.total)}</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-2 text-[10px] text-gray-500 mt-0.5">
-                    <span class="truncate">${(o.items || []).map(i => `${i.qty}x ${esc(i.name)}`).join(', ')}</span>
-                    <span class="font-bold shrink-0 ${o.creditPaid ? 'text-emerald-700' : 'text-brand'}">${o.creditPaid ? 'PAGO' : 'EM ABERTO'}</span>
-                  </div>
-                </div>
-              `;
-            }).join('')}
+          <div class="space-y-2 border-b border-dashed border-gray-800 pb-3">
+            ${orders.map(o => renderDetailedCreditOrderBlock(o, `${esc(o.storeName)} (${esc(o.code)})`)).join('')}
           </div>
 
           <div class="space-y-1 text-[11px]">
@@ -7985,7 +8124,7 @@
             </div>
           </div>
 
-          <div class="text-center text-[10px] text-gray-500 pt-2 border-t border-dashed border-gray-300">
+          <div class="text-center text-[10px] text-gray-500 pt-1">
             Extrato gerado pelo NaPorta Delivery
           </div>
         </div>
@@ -8033,6 +8172,7 @@
       if (orders.length === 0) return;
       const printRoot = document.getElementById('print-receipt-root');
       if (!printRoot) return;
+      printRoot.classList.add('print-statement-mode');
       printRoot.innerHTML = buildCustomerCreditStatementHtml(orders);
       try {
         window.print();
