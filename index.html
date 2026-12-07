@@ -2559,7 +2559,7 @@
             localMap.set(row.id, {
               ...(existing || {}),
               id: row.id,
-              code: existing?.code || `NP-${String(row.id).slice(0, 4).toUpperCase()}`,
+              code: isUuid(row.id) ? `NP-${String(row.id).slice(0, 4).toUpperCase()}` : (existing?.code || `NP-${String(row.id).slice(0, 4).toUpperCase()}`),
               storeId: row.store_id,
               storeName: store ? store.name : (existing?.storeName || 'Loja NaPorta'),
               userId: row.user_id || existing?.userId || null,
@@ -4895,9 +4895,11 @@
         }
       }
 
+      const finalCode = isUuid(createdId) ? `NP-${String(createdId).slice(0, 4).toUpperCase()}` : code;
+
       const newOrder = {
         id: createdId,
-        code,
+        code: finalCode,
         storeId: store.id,
         storeName: store.name,
         userId: state.user?.id ? String(state.user.id) : null,
@@ -4923,7 +4925,7 @@
           {
             id: 'm-' + Date.now(),
             sender: 'merchant',
-            content: `Olá ${creditNoteName}! Recebemos seu pedido ${code} (${paymentLabel}). Qualquer dúvida, fale por aqui!`,
+            content: `Olá ${creditNoteName}! Recebemos seu pedido ${finalCode} (${paymentLabel}). Qualquer dúvida, fale por aqui!`,
             created_at: new Date().toISOString()
           }
         ]
@@ -6696,7 +6698,16 @@
             showToast('Erro ao cancelar pedido no servidor: ' + (updErr.message || 'tente novamente.'));
             return;
           }
-          await supabaseClient.from('messages').insert({ order_id: o.id, content: chatText, sender_role: 'merchant' }).catch(() => {});
+          try {
+            const msgPayload = { order_id: o.id, content: chatText, sender_role: 'merchant' };
+            if (state.user?.id && isUuid(state.user.id)) msgPayload.sender_id = state.user.id;
+            const { error: msgErr } = await supabaseClient.from('messages').insert(msgPayload);
+            if (msgErr) {
+              const fallbackPayload = { order_id: o.id, content: chatText };
+              if (state.user?.id && isUuid(state.user.id)) fallbackPayload.sender_id = state.user.id;
+              await supabaseClient.from('messages').insert(fallbackPayload);
+            }
+          } catch (e) {}
         } catch (e) {
           showToast('Falha de conexão ao cancelar pedido.');
           return;
@@ -7102,7 +7113,16 @@
             return;
           }
           if (msgInfo) {
-            await supabaseClient.from('messages').insert({ order_id: o.id, content: msgInfo.chat, sender_role: 'merchant' }).catch(() => {});
+            try {
+              const msgPayload = { order_id: o.id, content: msgInfo.chat, sender_role: 'merchant' };
+              if (state.user?.id && isUuid(state.user.id)) msgPayload.sender_id = state.user.id;
+              const { error: msgErr } = await supabaseClient.from('messages').insert(msgPayload);
+              if (msgErr) {
+                const fallbackPayload = { order_id: o.id, content: msgInfo.chat };
+                if (state.user?.id && isUuid(state.user.id)) fallbackPayload.sender_id = state.user.id;
+                await supabaseClient.from('messages').insert(fallbackPayload);
+              }
+            } catch (e) {}
           }
         } catch (e) {
           showToast('Falha de conexão ao atualizar status do pedido.');
