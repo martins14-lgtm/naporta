@@ -246,8 +246,8 @@
     const AGORA_TOKEN_ENDPOINT = `${SUPABASE_URL}/functions/v1/agora-token`;
     const MAX_RECENT_ORDERS = 4;
     const STORAGE_BUCKET = 'naporta-media';
-    const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery'; // Cole aqui o link oficial da Play Store quando publicar
-    const PRIVACY_POLICY_URL = ''; // Opcional: cole aqui o link externo da Política de Privacidade (se vazio, abre o resumo no app)
+    const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery';
+    const PRIVACY_POLICY_URL = '';
 
     const INITIAL_URL_PARAMS = String(window.location.hash || '') + String(window.location.search || '');
     const IS_INITIAL_RECOVERY = INITIAL_URL_PARAMS.includes('type=recovery');
@@ -278,6 +278,56 @@
         try { localStorage.removeItem(key); } catch (e) {}
       }
     };
+
+    // Garante sessão ativa, renova o token automaticamente, sincroniza o Realtime e elimina sessão zumbi
+    async function ensureFreshAuthSession(options = {}) {
+      const { forceRefresh = false, clearZombieOnFail = false } = options;
+      if (!supabaseClient) return null;
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        let session = (!error && data?.session) ? data.session : null;
+        const now = Math.floor(Date.now() / 1000);
+        const expiresAt = Number(session?.expires_at || 0);
+        const nearExpiry = !expiresAt || (expiresAt - now < 300);
+
+        if (forceRefresh || !session || nearExpiry) {
+          const refreshed = await supabaseClient.auth.refreshSession();
+          if (!refreshed.error && refreshed.data?.session) {
+            session = refreshed.data.session;
+          } else if (forceRefresh || !session || (expiresAt && expiresAt <= now)) {
+            session = null;
+          }
+        }
+
+        if (session?.access_token) {
+          try { supabaseClient.realtime.setAuth(session.access_token); } catch (e) {}
+          if (state.mode === 'customer' && session.user) {
+            const metaName = session.user.user_metadata?.full_name || session.user.user_metadata?.name;
+            state.user = {
+              id: session.user.id,
+              email: session.user.email,
+              name: metaName || (session.user.email ? session.user.email.split('@')[0] : 'Cliente'),
+              provider: session.user.app_metadata?.provider || 'email',
+              isGuest: false
+            };
+            persistLocalState();
+          }
+          return session;
+        }
+
+        if (clearZombieOnFail && state.mode === 'customer' && state.user) {
+          state.user = null;
+          persistLocalState();
+        }
+        return null;
+      } catch (e) {
+        if (clearZombieOnFail && state.mode === 'customer' && state.user) {
+          state.user = null;
+          persistLocalState();
+        }
+        return null;
+      }
+    }
 
     // =========================================================================
     // 2. DADOS BASE (CIDADES, CATEGORIAS, MARMITEX E LOJAS SEED)
@@ -756,7 +806,6 @@
       }
       const ctx = canvas.getContext('2d');
 
-      // QR Code real padrão EMVCo/Banco Central via qrcode-generator
       if (typeof window.qrcode === 'function') {
         try {
           const qr = window.qrcode(0, 'M');
@@ -785,7 +834,6 @@
         } catch (e) {}
       }
 
-      // Fallback offline caso o CDN não carregue
       const size = 25;
       const scale = 6;
       canvas.width = size * scale;
@@ -873,7 +921,6 @@
         const savedCredit = safeStorage.get('naporta_credit_map');
         if (savedCredit) state._savedCreditMap = JSON.parse(savedCredit) || {};
       } catch (e) {}
-      // Lojas carregadas 100% do Supabase (sem cache local de demonstração)
     }
 
     function persistLocalState() {
@@ -905,7 +952,6 @@
         safeStorage.remove('naporta_admin_session');
       }
     }
-
 
     // =========================================================================
     // 4B. LOGO NAPORTA, ALERTA SONORO, UPLOAD STORAGE, DESCONTOS E AVALIAÇÕES
@@ -1190,6 +1236,7 @@
       }
 
       try {
+        await ensureFreshAuthSession();
         const maxDim = folder === 'stories' || folder === 'stores' ? 1200 : 960;
         const optimizedFile = await compressImageForUpload(file, maxDim, 0.80);
         if (optimizedFile.size > 5 * 1024 * 1024) {
@@ -1348,7 +1395,6 @@
         couponAppliedObj = { code: cleanCode, label: parsed.label || store.promo.discountLabel || cleanCode };
       }
 
-      // Desconto por forma de pagamento: aplicado SOMENTE sobre produtos (nunca sobre o frete)
       const pd = getStorePaymentDiscount(store);
       const pdMethodLabel = getPaymentDiscountMethodLabel(pd.method);
       let paymentDiscount = 0;
@@ -1367,7 +1413,6 @@
           if (hasCouponSavings && !pd.allowStacking) {
             const standalonePayDiscount = Number(((subtotal * Math.min(pd.percent, 90)) / 100).toFixed(2));
             if (standalonePayDiscount > couponTotalSavings) {
-              // Desconto da forma de pagamento é maior: aplica só ele
               couponProductDiscount = 0;
               shippingDiscount = 0;
               couponSuperseded = true;
@@ -1375,7 +1420,6 @@
               paymentDiscountApplied = paymentDiscount > 0;
               nonStackNotice = `Aplicado ${pd.percent}% OFF no ${pdMethodLabel} por ser maior que o cupom ${couponAppliedObj.code} (descontos não acumulam).`;
             } else {
-              // Cupom é maior ou igual: aplica só o cupom
               paymentDiscount = 0;
               paymentDiscountApplied = false;
               nonStackNotice = `Cupom ${couponAppliedObj.code} mantido por oferecer o maior desconto (não acumula com ${pd.percent}% OFF no ${pdMethodLabel}).`;
@@ -1534,6 +1578,7 @@
 
         if (supabaseClient && isUuid(store.id)) {
           try {
+            await ensureFreshAuthSession();
             await supabaseClient.from('reviews').insert({
               store_id: store.id,
               order_id: isUuid(order.id) ? order.id : null,
@@ -1654,8 +1699,7 @@
       if (!order) return;
       const lines = [
         `=== COMANDA ${order.code} • ${order.storeName} ===`,
-        ...(order.items || []).map(it => `${it.qty}x ${it.name} (${formatBRL(it.price * it.qty)})${it.details ? `
-   -> ${it.details}` : ''}`),
+        ...(order.items || []).map(it => `${it.qty}x ${it.name} (${formatBRL(it.price * it.qty)})${it.details ? `\n   -> ${it.details}` : ''}`),
         `------------------------------------`,
         order.discountSummary ? `Desconto: ${order.discountSummary}` : '',
         `TOTAL: ${formatBRL(order.total)}`,
@@ -1790,13 +1834,11 @@
           <img src="${esc(story.imageUrl || store.image_url)}" onerror="${imgFallback(store.name)}" alt="${esc(store.name)}" class="absolute inset-0 w-full h-full object-contain" />
           <div class="absolute inset-0 bg-gradient-to-b from-black/75 via-transparent to-black/85 pointer-events-none"></div>
 
-          <!-- Zonas invisíveis de toque para voltar / avançar (estilo Instagram) -->
           <div class="absolute inset-y-16 inset-x-0 z-10 flex">
             <button type="button" aria-label="Story anterior" onclick="openStoreStoryViewer('${store.id}', ${prevIdx})" class="w-1/3 h-full bg-transparent focus:outline-none"></button>
             <button type="button" aria-label="Próximo story" onclick="${nextAction}" class="w-2/3 h-full bg-transparent focus:outline-none"></button>
           </div>
 
-          <!-- Topo do Story com barrinhas segmentadas -->
           <div class="relative z-20 p-3.5 space-y-2.5">
             <div class="flex items-center gap-1.5">
               ${stories.map((_, i) => `
@@ -1817,7 +1859,6 @@
             </div>
           </div>
 
-          <!-- Rodapé com aviso curto + CTA direto para a loja -->
           <div class="relative z-20 p-4 space-y-3">
             ${story.tag ? `<span class="inline-block px-2.5 py-0.5 rounded-full bg-brand text-white text-[10px] font-black uppercase">${esc(story.tag)}</span>` : ''}
             ${story.caption ? `<p class="text-sm font-extrabold leading-snug drop-shadow">${esc(story.caption)}</p>` : ''}
@@ -1869,6 +1910,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           await supabaseClient.from('stores').update({ story: store.story }).eq('id', store.id);
         } catch (e) {}
       }
@@ -1890,6 +1932,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           await supabaseClient.from('stores').update({ story: store.story }).eq('id', store.id);
         } catch (e) {}
       }
@@ -1935,7 +1978,11 @@
 
       if (supabaseClient) {
         const applyAuthUser = (authUser) => {
-          if (!authUser) return;
+          if (!authUser) {
+            state.user = null;
+            persistLocalState();
+            return;
+          }
           const metaName = authUser.user_metadata?.full_name || authUser.user_metadata?.name;
           state.user = {
             id: authUser.id,
@@ -1966,6 +2013,13 @@
               showToast('Digite sua nova senha abaixo.');
               return;
             }
+            if (event === 'SIGNED_OUT' || !session?.user) {
+              if (state.mode === 'customer') {
+                applyAuthUser(null);
+                renderViewIfNotEditing();
+              }
+              return;
+            }
             if (session?.user) {
               applyAuthUser(session.user);
               if (state.passwordRecoveryActive) {
@@ -1975,9 +2029,12 @@
               }
             }
           });
-          const { data } = await supabaseClient.auth.getSession();
-          if (data?.session?.user) {
-            applyAuthUser(data.session.user);
+          const activeSession = await ensureFreshAuthSession({ clearZombieOnFail: true });
+          if (activeSession?.user) {
+            applyAuthUser(activeSession.user);
+          } else if (state.mode === 'customer' && state.user) {
+            // Evita manter sessão fantasma sem token válido no Supabase Auth
+            applyAuthUser(null);
           }
         } catch (e) {}
 
@@ -2236,6 +2293,7 @@
     async function syncOrdersFromSupabase() {
       if (!supabaseClient) return;
       try {
+        const sess = await ensureFreshAuthSession();
         let query = supabaseClient
           .from('orders')
           .select('*')
@@ -2246,10 +2304,10 @@
           query = query.eq('store_id', state.merchantStoreId);
         } else if (state.mode === 'admin' && state.adminAuthenticated) {
           // Admin vê os pedidos recentes gerais
-        } else if (state.user?.id) {
-          query = query.eq('user_id', String(state.user.id));
         } else {
-          return;
+          const uid = sess?.user?.id || state.user?.id;
+          if (!uid) return;
+          query = query.eq('user_id', String(uid));
         }
 
         const { data, error } = await query;
@@ -2309,7 +2367,6 @@
     function isUserEditingForm() {
       const el = document.activeElement;
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return true;
-      // Evita apagar campos já preenchidos em telas de login ou cadastro
       if (state.mode === 'admin' && (!state.adminAuthenticated || state.adminTab === 'new_store' || state.adminTab === 'categories')) return true;
       if (state.mode === 'merchant' && (!state.merchantAuthenticated || state.merchantTab !== 'orders')) return true;
       if (state.mode === 'customer' && (state.customerTab === 'search' || (state.customerTab === 'profile' && !state.user) || state.passwordRecoveryActive)) return true;
@@ -2342,12 +2399,21 @@
       }, 5000);
     }
 
-    document.addEventListener('visibilitychange', async () => {
+    async function handleAppResume() {
       if (document.hidden || !supabaseClient) return;
+      const session = await ensureFreshAuthSession({ clearZombieOnFail: true });
+      if (!session && state.mode === 'customer') {
+        renderViewIfNotEditing();
+        return;
+      }
+      if (!state.callSignalChannel) setupCallSignalingChannel();
       const before = getSyncSignature();
       await syncOrdersFromSupabase();
       if (before !== getSyncSignature()) renderViewIfNotEditing();
-    });
+    }
+
+    document.addEventListener('visibilitychange', handleAppResume);
+    window.addEventListener('online', handleAppResume);
 
     async function manualRefreshMerchantOrders() {
       showToast('Atualizando pedidos...');
@@ -2526,7 +2592,6 @@
       else if (state.customerTab === 'profile') main.innerHTML = renderProfileView();
       else main.innerHTML = renderHomeView();
     }
-
 
     // =========================================================================
     // 7. TELAS DO CLIENTE (HOME POR CIDADE, LOJA POR SETORES, ZOOM, DETALHES IFOOD)
@@ -2775,7 +2840,6 @@
       `;
     }
 
-    // Tela de Detalhes do Produto estilo iFood (Zoom + Adicionais + Observações + Quantidade)
     function openProductDetailModal(storeId, productId) {
       const store = state.stores.find(s => s.id === storeId);
       const prod = store?.products.find(p => p.id === productId);
@@ -2865,7 +2929,6 @@
       const groupUsed = getGroupSelectedCount(foundGroup, state.productDetailDraft.addons);
 
       if (delta > 0) {
-        // Quando o máximo é 1 opção, trocar para outro item substitui automaticamente (estilo iFood)
         if (rules.max === 1) {
           if (cur === 1) {
             delete state.productDetailDraft.addons[itemId];
@@ -3333,13 +3396,14 @@
             showToast(error.message || 'Erro ao criar conta.');
             return;
           }
-          if (data?.user) {
+          if (data?.session?.user) {
             state.user = {
-              id: data.user.id,
+              id: data.session.user.id,
               email,
               name: name || email.split('@')[0],
               provider: 'email'
             };
+            persistLocalState();
             await syncOrdersFromSupabase();
             renderApp();
             showToast('Conta criada e conectada com sucesso!');
@@ -3350,17 +3414,18 @@
           }
         } else {
           const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-          if (error) {
+          if (error || !data?.session?.user) {
             showToast('E-mail ou senha incorretos.');
             return;
           }
-          const u = data.user;
+          const u = data.session.user;
           state.user = {
             id: u.id,
             email: u.email,
             name: u.user_metadata?.full_name || u.email.split('@')[0],
             provider: 'email'
           };
+          persistLocalState();
           await syncOrdersFromSupabase();
           renderApp();
           showToast(`Bem-vindo, ${state.user.name}!`);
@@ -3520,7 +3585,6 @@
               </div>`
             : recentOrders.map(o => {
                 const isClosed = o.status === 'completed' || o.status === 'cancelled';
-                const canCustomerCancelWeighable = !isClosed && o.weighAdjusted && (o.hasWeighable || (o.items || []).some(it => it.productType === 'weighable'));
                 return `
                   <div class="bg-white rounded-2xl p-3.5 border border-gray-200/90 shadow-sm space-y-2.5">
                     <div class="flex items-start justify-between gap-2">
@@ -3621,7 +3685,6 @@
                         <button type="button" onclick="startAgoraVoiceCall('${o.id}', '${esc(o.storeName)}')" class="px-3 py-2 rounded-xl bg-graphite text-white text-xs font-extrabold transition">
                           Ligar por Voz
                         </button>
-
                       </div>
                     `}
                   </div>
@@ -4112,7 +4175,6 @@
               </div>
             `).join('')}
 
-            <!-- Campo de Cupom na Sacola -->
             <div class="bg-surface rounded-xl p-3 space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-[11px] font-extrabold text-graphite">Cupom de desconto</span>
@@ -4508,14 +4570,30 @@
       }
 
       if (!state.cart || state.cart.length === 0) { showToast('Sua sacola está vazia.'); closeModal(); return; }
-      if (!state.user || !isUuid(state.user.id)) {
+
+      let freshSession = await ensureFreshAuthSession({ clearZombieOnFail: true });
+      if (!freshSession?.access_token || !freshSession?.user?.id || !isUuid(freshSession.user.id)) {
+        freshSession = await ensureFreshAuthSession({ forceRefresh: true, clearZombieOnFail: true });
+      }
+      const activeAuthUser = freshSession?.user || null;
+      if (!freshSession?.access_token || !activeAuthUser?.id || !isUuid(activeAuthUser.id)) {
+        state.user = null;
+        persistLocalState();
         closeModal();
         navigateCustomer('profile');
-        showToast('Faça login na sua conta para finalizar o pedido.');
+        showToast('Sua sessão expirou. Entre novamente — sua sacola continua salva!');
         return;
       }
+      state.user = {
+        id: activeAuthUser.id,
+        email: activeAuthUser.email || state.user?.email || '',
+        name: activeAuthUser.user_metadata?.full_name || activeAuthUser.user_metadata?.name || state.user?.name || 'Cliente',
+        provider: activeAuthUser.app_metadata?.provider || state.user?.provider || 'email'
+      };
+      persistLocalState();
       const store = state.stores.find(s => s.id === state.cart[0].storeId);
       if (!store) { showToast('Estabelecimento não encontrado.'); return; }
+      if (!supabaseClient || !isUuid(store.id)) { showToast('Loja não sincronizada com o banco. Atualize o aplicativo.'); return; }
 
       const submitBtn = ev.target?.querySelector('button[type="submit"]');
       const origSubmitText = submitBtn ? submitBtn.textContent : '';
@@ -4622,26 +4700,7 @@
           : `Dinheiro (troco p/ ${state.checkout.changeFor.trim()})`;
       }
 
-      if (!state.user) {
-        state.user = { id: 'client-' + Date.now(), email: 'cliente@naporta.app', name: state.deliveryInfo.name || 'Cliente', provider: 'checkout' };
-      }
-
-      state.cart.forEach(cartItem => {
-        const prod = store.products.find(p => p.id === cartItem.productId);
-        if (prod && !prod.is_marmitex) {
-          const currentStock = Number(prod.stock ?? 12);
-          const nextStock = Math.max(0, currentStock - Number(cartItem.qty || 1));
-          prod.stock = nextStock;
-          if (nextStock === 0) {
-            prod.available = false;
-            triggerSystemOrBarNotification(`Estoque esgotado: ${prod.name}`, `O item "${prod.name}" acabou na ${store.name} e foi pausado.`);
-          } else if (nextStock <= (prod.minStock ?? 3)) {
-            triggerSystemOrBarNotification(`Estoque acabando: ${prod.name}`, `Restam apenas ${nextStock} unidade(s) de "${prod.name}" na ${store.name}.`);
-          }
-        }
-      });
-
-      let createdId = 'ord-' + Date.now();
+      let createdId = null;
       let finalServerTotal = total;
       const resolvedCustomerName = state.checkout.paymentMethod === 'credit' ? creditNoteName : (d.name || state.user?.name || 'Cliente');
       const itemsPayload = state.cart.map((i, idx) => ({
@@ -4661,21 +4720,35 @@
       }));
 
       if (supabaseClient && isUuid(store.id)) {
+        const rpcPayload = {
+          p_store_id: store.id,
+          p_items: itemsPayload,
+          p_delivery_address: fullAddress,
+          p_is_pickup: isPickup,
+          p_pix_code: pixCode || null,
+          p_coupon_code: state.checkout.appliedCoupon || null,
+          p_payment_method: state.checkout.paymentMethod || 'pix',
+          p_card_type: state.checkout.paymentMethod === 'card' ? (state.checkout.cardType || null) : null
+        };
+        const isAuthErr = (err) => {
+          const msg = String(err?.message || '');
+          return /jwt|expired|not authenticated|unauthorized|invalid claim|n[aã]o autenticada|sess[aã]o/i.test(msg) || err?.status === 401;
+        };
         try {
-          const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('create_order', {
-            p_store_id: store.id,
-            p_items: itemsPayload,
-            p_delivery_address: fullAddress,
-            p_is_pickup: isPickup,
-            p_pix_code: pixCode || null,
-            p_coupon_code: state.checkout.appliedCoupon || null,
-            p_payment_method: state.checkout.paymentMethod || 'pix',
-            p_card_type: state.checkout.paymentMethod === 'card' ? (state.checkout.cardType || null) : null
-          });
+          let { data: rpcData, error: rpcErr } = await supabaseClient.rpc('create_order', rpcPayload);
+          if (rpcErr && isAuthErr(rpcErr)) {
+            const retrySession = await ensureFreshAuthSession({ forceRefresh: true, clearZombieOnFail: true });
+            if (retrySession?.access_token) {
+              const retryRes = await supabaseClient.rpc('create_order', rpcPayload);
+              rpcData = retryRes.data;
+              rpcErr = retryRes.error;
+            }
+          }
 
           if (rpcErr || !rpcData) {
-            const errMsg = String(rpcErr?.message || '');
-            if (/jwt|expired|not authenticated|unauthorized|invalid claim/i.test(errMsg) || rpcErr?.status === 401) {
+            console.error('[NaPorta] create_order:', rpcErr?.code, rpcErr?.message, rpcErr?.details, rpcErr?.hint);
+            const errMsg = String(rpcErr?.message || 'Resposta vazia do servidor');
+            if (isAuthErr(rpcErr)) {
               state.user = null;
               persistLocalState();
               closeModal();
@@ -4687,15 +4760,37 @@
             return;
           }
           const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-          if (row?.id) createdId = row.id;
+          createdId = typeof row === 'string' ? row : (row?.id || row?.order_id || null);
           if (row?.total !== undefined && row?.total !== null) {
             finalServerTotal = Number(row.total);
           }
         } catch (e) {
-          showToast('Falha de conexão ao enviar pedido. Tente novamente.');
+          console.error('[NaPorta] Falha create_order:', e);
+          showToast('Falha ao confirmar pedido. Consulte seus pedidos antes de tentar novamente.');
           return;
         }
       }
+
+      if (!isUuid(createdId)) {
+        console.error('[NaPorta] create_order retornou formato inesperado');
+        showToast('Pedido sem confirmação do servidor. Consulte seus pedidos antes de repetir.');
+        await syncOrdersFromSupabase();
+        return;
+      }
+      state.cart.forEach(cartItem => {
+        const prod = store.products.find(p => p.id === cartItem.productId);
+        if (prod && !prod.is_marmitex) {
+          const currentStock = Number(prod.stock ?? 12);
+          const nextStock = Math.max(0, currentStock - Number(cartItem.qty || 1));
+          prod.stock = nextStock;
+          if (nextStock === 0) {
+            prod.available = false;
+            triggerSystemOrBarNotification(`Estoque esgotado: ${prod.name}`, `O item "${prod.name}" acabou na ${store.name} e foi pausado.`);
+          } else if (nextStock <= (prod.minStock ?? 3)) {
+            triggerSystemOrBarNotification(`Estoque acabando: ${prod.name}`, `Restam apenas ${nextStock} unidade(s) de "${prod.name}" na ${store.name}.`);
+          }
+        }
+      });
 
       const finalCode = isUuid(createdId) ? `NP-${String(createdId).slice(0, 4).toUpperCase()}` : code;
 
@@ -4744,6 +4839,9 @@
       checkAndNotifyNewMerchantOrders();
       updateCartBadge();
       openOrderSuccessModal(newOrder);
+      } catch (e) {
+        console.error('[NaPorta] Checkout:', e);
+        showToast('Erro no checkout. Consulte seus pedidos antes de repetir.');
       } finally {
         releaseOrderLock();
       }
@@ -4895,6 +4993,7 @@
 
       if (supabaseClient && isUuid(orderId)) {
         try {
+          await ensureFreshAuthSession();
           const payload = { order_id: orderId, content: text, sender_role: role };
           if (state.user?.id && isUuid(state.user.id)) payload.sender_id = state.user.id;
           let { error } = await supabaseClient.from('messages').insert(payload);
@@ -4917,20 +5016,28 @@
       if (!supabaseClient || state.callSignalChannel) return;
       try {
         state.callSignalChannel = supabaseClient
-          .channel('naporta-calls', { config: { broadcast: { self: false } } })
+          .channel('naporta-calls', { config: { broadcast: { self: false, ack: true } } })
           .on('broadcast', { event: 'call_ring' }, ({ payload }) => handleIncomingCallSignal(payload))
           .on('broadcast', { event: 'call_accept' }, ({ payload }) => handleCallAcceptedSignal(payload))
           .on('broadcast', { event: 'call_decline' }, ({ payload }) => handleCallDeclinedSignal(payload))
           .on('broadcast', { event: 'call_end' }, ({ payload }) => handleCallEndedSignal(payload))
-          .subscribe();
-      } catch (e) {}
+          .subscribe(status => {
+            console.info('[NaPorta] Realtime chamadas:', status);
+            if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+              state.callSignalChannel = null;
+              setTimeout(() => { if (!document.hidden) setupCallSignalingChannel(); }, 3000);
+            }
+          });
+      } catch (e) { console.error('[NaPorta] Realtime:', e); }
     }
 
     function sendCallSignal(eventName, payload) {
       if (!supabaseClient) return;
       if (!state.callSignalChannel) setupCallSignalingChannel();
       try {
-        state.callSignalChannel?.send({ type: 'broadcast', event: eventName, payload });
+        state.callSignalChannel?.send({ type: 'broadcast', event: eventName, payload }).then(result => {
+          if (result !== 'ok') console.warn('[NaPorta] Sinal de chamada:', eventName, result);
+        }).catch(e => console.error('[NaPorta] Sinal de chamada:', e));
       } catch (e) {}
     }
 
@@ -4995,7 +5102,6 @@
       }, 1000);
     }
 
-    // Carrega o SDK do Agora (pesado) apenas quando uma chamada de voz começa
     let agoraSdkPromise = null;
     function loadAgoraSdk() {
       if (window.AgoraRTC) return Promise.resolve(true);
@@ -5012,57 +5118,61 @@
       return agoraSdkPromise;
     }
 
+    let agoraJoining = false;
     async function joinAgoraAudioRoom(orderId) {
+      if (agoraJoining || state.callConnected) return false;
+      agoraJoining = true;
       const channelName = `naporta-${String(orderId).replace(/[^a-zA-Z0-9]/g, '').slice(0, 18)}`;
       const statusEl = document.getElementById('voice-status-text');
       if (statusEl) statusEl.textContent = 'Conectando áudio...';
+      let timeoutId;
+      let client;
+      let track;
       try {
-        const sdkReady = loadAgoraSdk();
-        let bearer = SUPABASE_KEY;
-        try {
-          const sess = supabaseClient ? await supabaseClient.auth.getSession() : null;
-          if (sess?.data?.session?.access_token) bearer = sess.data.session.access_token;
-        } catch (e) {}
+        let sess = await ensureFreshAuthSession();
+        if (!sess?.access_token) sess = await ensureFreshAuthSession({ forceRefresh: true });
+        if (!sess?.access_token) throw new Error('Sessão expirada. Entre novamente.');
+        if (!await loadAgoraSdk()) throw new Error('SDK Agora não carregou.');
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        timeoutId = setTimeout(() => controller.abort(), 15000);
         const resp = await fetch(AGORA_TOKEN_ENDPOINT, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_KEY,
-            'Authorization': `Bearer ${bearer}`
-          },
-          body: JSON.stringify({ channelName, uid: 0 }),
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${sess.access_token}` },
+          body: JSON.stringify({ channelName, uid: 0, orderId }),
           signal: controller.signal
         });
-        clearTimeout(timeoutId);
-        const data = await resp.json();
-        await sdkReady;
-
-        if (!window.AgoraRTC || !data?.token) {
-          if (statusEl) statusEl.textContent = 'Não foi possível gerar o token de voz.';
-          return false;
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) throw new Error(`Token de voz: HTTP ${resp.status} — ${data?.message || data?.error || 'verifique a Edge Function'}`);
+        if (!data?.token) throw new Error('Edge Function não retornou token.');
+        if (String(state.activeCallOrderId) !== String(orderId)) return false;
+        client = window.AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+        client.on('user-published', async (user, mediaType) => {
+          if (mediaType !== 'audio') return;
+          try { await client.subscribe(user, mediaType); user.audioTrack?.play(); }
+          catch (e) { console.error('[NaPorta] Áudio remoto:', e); }
+        });
+        client.on('user-left', () => { if (state.callConnected) endAgoraVoiceCall(true); });
+        await client.join(data.appId || AGORA_APP_ID, channelName, data.token, data.uid || 0);
+        track = await window.AgoraRTC.createMicrophoneAudioTrack();
+        await client.publish([track]);
+        if (String(state.activeCallOrderId) !== String(orderId)) {
+          track.close(); await client.leave(); return false;
         }
-
-        state.agoraClient = window.AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
-        state.agoraClient.on('user-published', async (user, mediaType) => {
-          await state.agoraClient.subscribe(user, mediaType);
-          if (mediaType === 'audio') user.audioTrack?.play();
-        });
-        state.agoraClient.on('user-left', () => {
-          if (state.callConnected) endAgoraVoiceCall(true);
-        });
-        await state.agoraClient.join(data.appId || AGORA_APP_ID, channelName, data.token, 0);
-        try {
-          state.agoraAudioTrack = await window.AgoraRTC.createMicrophoneAudioTrack();
-          await state.agoraClient.publish([state.agoraAudioTrack]);
-        } catch (micErr) {}
+        state.agoraClient = client;
+        state.agoraAudioTrack = track;
         markCallAsConnected();
         return true;
       } catch (e) {
-        if (statusEl) statusEl.textContent = 'Servidor de voz indisponível (tente o chat ou WhatsApp)';
-        showToast('Servidor de chamada de voz não respondeu em 5s.');
+        console.error('[NaPorta] Chamada:', e);
+        try { track?.close(); if (client) await client.leave(); } catch (_) {}
+        const message = e.name === 'AbortError' ? 'Tempo limite do servidor de voz.' : (e.message || 'Falha na chamada.');
+        if (statusEl) statusEl.textContent = message;
+        showToast(message);
         return false;
+      } finally {
+        clearTimeout(timeoutId);
+        agoraJoining = false;
       }
     }
 
@@ -5090,6 +5200,7 @@
       if (!isForMerchant && !isForCustomer) return;
 
       state.incomingCallData = payload;
+      try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]); } catch (e) {}
       startCallRingtone();
       const overlay = document.getElementById('voice-call-overlay');
       if (!overlay) return;
@@ -5279,7 +5390,10 @@
           persistLocalState();
 
           if (supabaseClient && isUuid(order.id)) {
-            try { await supabaseClient.from('messages').insert({ order_id: order.id, content: callMessage }); } catch (e) {}
+            try {
+              await ensureFreshAuthSession();
+              await supabaseClient.from('messages').insert({ order_id: order.id, content: callMessage });
+            } catch (e) {}
           }
           if (state.activeChatOrderId === order.id) renderChatMessages(order);
         }
@@ -5290,7 +5404,6 @@
       renderView();
       showToast(wasConnected ? `Chamada encerrada (${durationText}).` : 'Chamada encerrada.');
     }
-
 
     // =========================================================================
     // 13. PAINEL DO PARCEIRO (LOGIN EXCLUSIVO POR E-MAIL + ADICIONAIS + SETORES)
@@ -6187,6 +6300,7 @@
       }
 
       try {
+        await ensureFreshAuthSession();
         showToast('Otimizando e enviando foto...');
         const optimizedFile = await compressImageForUpload(file, 720, 0.80);
         const ext = (optimizedFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
@@ -6255,6 +6369,7 @@
       let groupId = 'ag-' + Date.now();
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           let { data, error } = await supabaseClient
             .from('addon_groups')
             .insert({
@@ -6344,6 +6459,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.from('stores').update({ delivery_fee: fee, eta, min_order_delivery: minOrderDelivery, allow_pickup: allowPickup }).eq('id', store.id);
           if (error) await supabaseClient.from('stores').update({ delivery_fee: fee, eta }).eq('id', store.id);
         } catch (e) {}
@@ -6370,6 +6486,7 @@
       let prodId = 'p-' + Date.now();
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           let { data, error } = await supabaseClient
             .from('products')
             .insert({
@@ -6388,7 +6505,6 @@
             .select()
             .single();
 
-          // Fallback se alguma coluna opcional (section/min_stock) não existir no banco
           if (error && (String(error.message || '').includes('column') || error.code === '42703' || error.code === 'PGRST204')) {
             const retry = await supabaseClient
               .from('products')
@@ -6461,7 +6577,9 @@
       state.merchantAuthenticated = false;
       state.merchantStoreId = null;
       state.merchantOrdersInitialized = false;
+      state.user = null;
       safeStorage.remove('naporta_merchant_session');
+      persistLocalState();
       renderView();
     }
 
@@ -6503,6 +6621,7 @@
 
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error: updErr } = await supabaseClient.from('orders').update({ status: 'cancelled' }).eq('id', o.id);
           if (updErr) {
             showToast('Erro ao cancelar pedido no servidor: ' + (updErr.message || 'tente novamente.'));
@@ -6631,6 +6750,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           await supabaseClient.from('stores').update({
             is_open: store.is_open,
             auto_hours: autoHours,
@@ -6676,6 +6796,7 @@
       persistLocalState();
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.from('stores').update({
             image_url: store.image_url,
             subtitle: store.subtitle,
@@ -6815,6 +6936,7 @@
       persistLocalState();
       if (supabaseClient && isUuid(prod.id)) {
         try {
+          await ensureFreshAuthSession();
           await supabaseClient.from('products').update({
             name: prod.name,
             section: prod.section,
@@ -6904,6 +7026,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.from('stores').update({ pix_key: store.pix_key, pix_name: store.pix_name, pix_mode: pixMode }).eq('id', store.id);
           if (error) await supabaseClient.from('stores').update({ pix_key: store.pix_key, pix_name: store.pix_name }).eq('id', store.id);
         } catch (e) {}
@@ -6929,6 +7052,7 @@
 
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error: updErr } = await supabaseClient.from('orders').update({ status: nextStatus }).eq('id', o.id);
           if (updErr) {
             showToast('Erro ao atualizar status no servidor: ' + (updErr.message || 'tente novamente.'));
@@ -7197,6 +7321,7 @@
         showToast('Supabase indisponível. Não foi possível salvar a loja.');
         return;
       }
+      await ensureFreshAuthSession();
       const { data: insertedStore, error: insertErr } = await supabaseClient
         .from('stores')
         .insert({
@@ -7307,6 +7432,7 @@
       if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch (e) {} }
       state.adminAuthenticated = false;
       state.adminEmail = '';
+      state.user = null;
       safeStorage.remove('naporta_admin_session');
       persistLocalState();
       renderView();
@@ -7499,7 +7625,6 @@
         closeModal();
       }
     });
-
 
     // =========================================================================
     // 16. NOVOS RECURSOS V FINAL (CADERNETA, BALANÇA, POP-UP ADS, REORDER, WHATSAPP)
@@ -7694,6 +7819,7 @@
       const uuidIds = targetOrders.filter(o => isUuid(o.id)).map(o => o.id);
       if (supabaseClient && uuidIds.length > 0) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.rpc('merchant_mark_credit_paid', { p_order_ids: uuidIds });
           if (error) {
             showToast('Erro ao dar baixa no servidor: ' + (error.message || 'tente novamente.'));
@@ -7723,6 +7849,7 @@
       if (!o || o.creditPaid) return;
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.rpc('merchant_mark_credit_paid', { p_order_ids: [o.id] });
           if (error) {
             showToast('Erro ao dar baixa no servidor: ' + (error.message || 'tente novamente.'));
@@ -8137,6 +8264,7 @@
 
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('merchant_adjust_order_weight', {
             p_order_id: o.id,
             p_new_total: roundedNew,
@@ -8180,6 +8308,7 @@
 
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { data: rpcData, error: rpcErr } = await supabaseClient.rpc('customer_respond_order_weight', {
             p_order_id: o.id,
             p_accept: true
@@ -8212,6 +8341,7 @@
 
       if (supabaseClient && isUuid(o.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error: rpcErr } = await supabaseClient.rpc('customer_respond_order_weight', {
             p_order_id: o.id,
             p_accept: false
@@ -8419,3 +8549,4 @@
   </script>
 </body>
 </html>
+
