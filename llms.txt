@@ -1,6 +1,6 @@
 # NaPorta Delivery
 > Aplicativo web de delivery local para pedir comida, farmácia e mercado em Piranhas - GO e região.
 
-- Site oficial: https://apnaporta.com.br
+- Site oficial: https://appnaporta.com.br
 - Categorias: Restaurantes, Pizzarias, Marmitex, Docerias, Farmácias e Supermercados.
 - Pagamentos: Pix direto para o estabelecimento, cartão ou dinheiro na entrega.
