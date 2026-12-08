@@ -604,11 +604,20 @@
       return crc.toString(16).toUpperCase().padStart(4, '0');
     }
 
+    function hasValidStorePixKey(store) {
+      const raw = String(store?.pix_key || '').trim();
+      if (!raw || raw.toLowerCase() === 'pix@naporta.com.br') return false;
+      const inferredType = store?.pix_key_type || (raw.includes('@') ? 'email' : 'telefone');
+      return validateAndFormatPixKey(raw, inferredType).valid;
+    }
+
     function generatePixPayload(pixKey, merchantName, cityLabel, amount, txid = 'NAPORTA') {
+      const cleanRawKey = String(pixKey || '').trim();
+      if (!cleanRawKey || cleanRawKey.toLowerCase() === 'pix@naporta.com.br') return '';
       const cityObj = GOIAS_CITIES.find(c => c.name === cityLabel);
       const pixCity = cityObj ? cityObj.pixCity : normalizeAscii(String(cityLabel || 'PIRANHAS').split(' - ')[0], 15);
       const gui = emvField('00', 'br.gov.bcb.pix');
-      const key = emvField('01', String(pixKey || 'pix@naporta.com.br').trim());
+      const key = emvField('01', cleanRawKey);
       const mai = emvField('26', gui + key);
       const cleanName = normalizeAscii(merchantName, 25);
       const cleanCity = normalizeAscii(pixCity, 15);
@@ -2121,6 +2130,7 @@
                 }
               : fallbackCredit;
             const resolvedWhatsapp = String(s.whatsapp || mergedCredit._whatsapp || prev?.whatsapp || '').trim();
+            const rawPixKey = String(s.pix_key || '').trim();
             return {
               id: s.id,
               name: s.name,
@@ -2139,7 +2149,7 @@
               hoursText: s.hours_text || 'Seg a Dom • 08:00 às 23:00',
               approved: s.approved !== false,
               pix_key_type: s.pix_key_type || 'email',
-              pix_key: s.pix_key || 'pix@naporta.com.br',
+              pix_key: rawPixKey.toLowerCase() === 'pix@naporta.com.br' ? '' : rawPixKey,
               pix_name: s.pix_name || s.name,
               pix_mode: s.pix_mode || prev?.pix_mode || 'instant',
               allow_pickup: s.allow_pickup !== undefined ? Boolean(s.allow_pickup) : Boolean(prev?.allow_pickup),
@@ -2256,7 +2266,7 @@
             const resolvedWeighAccepted = Boolean(meta._weighAccepted || existing?.weighAccepted);
             const resolvedOriginalTotal = Number(meta._originalTotal ?? existing?.originalTotal ?? 0) || null;
             const resolvedWeighNote = meta._weighNote || existing?.weighNote || '';
-            const resolvedCreditPaid = Boolean(meta._creditPaid || existing?.creditPaid);
+            const resolvedCreditPaid = Boolean(meta._creditPaid || meta.creditPaid || meta.credit_paid || existing?.creditPaid);
             const resolvedHasWeighable = Boolean(existing?.hasWeighable || rowItems.some(it => it.productType === 'weighable'));
             localMap.set(row.id, {
               ...(existing || {}),
@@ -2516,6 +2526,7 @@
       else if (state.customerTab === 'profile') main.innerHTML = renderProfileView();
       else main.innerHTML = renderHomeView();
     }
+
 
     // =========================================================================
     // 7. TELAS DO CLIENTE (HOME POR CIDADE, LOJA POR SETORES, ZOOM, DETALHES IFOOD)
@@ -3702,7 +3713,7 @@
             <p><strong class="text-graphite">3. Pagamentos:</strong> o NaPorta não armazena dados de cartão de crédito ou débito. Pagamentos via Pix são feitos diretamente para a chave do estabelecimento.</p>
             <p><strong class="text-graphite">4. Chat e Chamadas de Voz:</strong> usados apenas durante pedidos ativos para suporte entre cliente e loja, sendo encerrados após a entrega.</p>
             <p><strong class="text-graphite">5. Exclusão de dados (LGPD):</strong> você pode apagar permanentemente sua conta e todos os seus dados a qualquer momento pela opção <em>"Excluir minha conta e dados"</em> no Perfil.</p>
-            <p class="pt-1 border-t border-gray-100 text-[11px] text-gray-500"><strong class="text-graphite">Contato e Suporte:</strong> suporte@apnaporta.com.br • apnaporta.com.br</p>
+            <p class="pt-1 border-t border-gray-100 text-[11px] text-gray-500"><strong class="text-graphite">Contato e Suporte:</strong> miguelmoreiramartins14@gmail.com • appnaporta.com.br</p>
           </div>
           <div class="p-3.5 border-t border-gray-200 shrink-0">
             <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-graphite text-white text-xs font-extrabold">Entendi</button>
@@ -4246,8 +4257,11 @@
       const isPickup = state.checkout.deliveryType === 'pickup';
       const hasWeighable = state.cart.some(i => i.productType === 'weighable');
       const isPixDelivery = store?.pix_mode === 'delivery' || hasWeighable;
+      const pixKeyConfigured = hasValidStorePixKey(store);
+      const pixAvailable = isPixDelivery || pixKeyConfigured;
       const creditEnabled = Boolean(store?.credit_account?.enabled);
-      if (state.checkout.paymentMethod === 'credit' && !creditEnabled) state.checkout.paymentMethod = 'pix';
+      if (state.checkout.paymentMethod === 'pix' && !pixAvailable) state.checkout.paymentMethod = 'card';
+      if (state.checkout.paymentMethod === 'credit' && !creditEnabled) state.checkout.paymentMethod = pixAvailable ? 'pix' : 'card';
       const pm = state.checkout.paymentMethod;
       const storeForCalc = isPickup ? { ...store, delivery_fee: 0 } : store;
       const totals = calculateCartTotals(storeForCalc, state.cart, pm, state.checkout.cardType, state.checkout.appliedCoupon);
@@ -4256,7 +4270,7 @@
       const pd = getStorePaymentDiscount(store);
       const brands = ['Visa', 'Mastercard', 'Elo', 'Hipercard'];
 
-      const pixHasOff = pd.enabled && pd.percent > 0 && (pd.method === 'pix' || pd.method === 'pix_cash');
+      const pixHasOff = pixAvailable && pd.enabled && pd.percent > 0 && (pd.method === 'pix' || pd.method === 'pix_cash');
       const debitHasOff = pd.enabled && pd.percent > 0 && pd.method === 'debit';
       const cashHasOff = pd.enabled && pd.percent > 0 && (pd.method === 'cash' || pd.method === 'pix_cash');
 
@@ -4318,20 +4332,30 @@
             <div class="space-y-2">
               <div class="text-[11px] font-black uppercase tracking-wider text-gray-500">Forma de Pagamento</div>
 
-              <button type="button" onclick="setCheckoutPayment('pix')" class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition ${
-                pm === 'pix' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'
-              }">
-                <div>
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-xs font-extrabold text-graphite">${isPixDelivery ? 'Pix na entrega (maquininha)' : 'Pix na hora (QR Code / Copia e Cola)'}</span>
-                    ${pixHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF</span>` : ''}
+              ${pixAvailable ? `
+                <button type="button" onclick="setCheckoutPayment('pix')" class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition ${
+                  pm === 'pix' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'
+                }">
+                  <div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-extrabold text-graphite">${isPixDelivery ? 'Pix na entrega (maquininha)' : 'Pix na hora (QR Code / Copia e Cola)'}</span>
+                      ${pixHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF</span>` : ''}
+                    </div>
+                    <div class="text-[10px] text-gray-500">${isPixDelivery ? 'Você paga via Pix diretamente ao entregador' : 'Gera QR Code e Copia e Cola na hora'}</div>
                   </div>
-                  <div class="text-[10px] text-gray-500">${isPixDelivery ? 'Você paga via Pix diretamente ao entregador' : 'Gera QR Code e Copia e Cola na hora'}</div>
+                  <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'pix' ? 'border-brand' : 'border-gray-300'}">
+                    ${pm === 'pix' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
+                  </span>
+                </button>
+              ` : `
+                <div class="w-full p-3 rounded-2xl border border-gray-200 bg-gray-50 text-left flex items-center justify-between opacity-65">
+                  <div>
+                    <div class="text-xs font-extrabold text-gray-500">Pix na hora (indisponível)</div>
+                    <div class="text-[10px] text-gray-500">Esta loja ainda não cadastrou chave Pix</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[10px] font-bold shrink-0">Indisponível</span>
                 </div>
-                <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'pix' ? 'border-brand' : 'border-gray-300'}">
-                  ${pm === 'pix' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
-                </span>
-              </button>
+              `}
 
               <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'card' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
                 <button type="button" onclick="setCheckoutPayment('card')" class="w-full p-3 text-left flex items-center justify-between">
@@ -4575,10 +4599,18 @@
           paymentLabel = 'Pix na entrega (maquininha)';
           pixCode = '';
         } else {
+          if (!hasValidStorePixKey(store)) {
+            showToast('Esta loja ainda não cadastrou chave Pix. Escolha cartão ou dinheiro.');
+            return;
+          }
           paymentLabel = 'Pix direto';
           const pixCheck = validateAndFormatPixKey(store.pix_key, store.pix_key_type || 'email');
-          const finalKey = pixCheck.valid ? pixCheck.formatted : store.pix_key;
-          pixCode = generatePixPayload(finalKey, store.pix_name || store.name, state.city, total, code);
+          const finalKey = pixCheck.valid ? pixCheck.formatted : '';
+          pixCode = finalKey ? generatePixPayload(finalKey, store.pix_name || store.name, state.city, total, code) : '';
+          if (!pixCode) {
+            showToast('Chave Pix da loja inválida. Escolha outra forma de pagamento.');
+            return;
+          }
         }
       } else if (state.checkout.paymentMethod === 'card') {
         paymentLabel = `Cartão (${state.checkout.cardType} • ${state.checkout.cardBrand})`;
@@ -5258,6 +5290,7 @@
       renderView();
       showToast(wasConnected ? `Chamada encerrada (${durationText}).` : 'Chamada encerrada.');
     }
+
 
     // =========================================================================
     // 13. PAINEL DO PARCEIRO (LOGIN EXCLUSIVO POR E-MAIL + ADICIONAIS + SETORES)
@@ -7025,8 +7058,8 @@
             </div>
             <input id="adm-st-sub" required placeholder="Subtítulo (ex: Açaí no copo, cremes e vitaminas)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             <div class="grid grid-cols-2 gap-2">
-              <input id="adm-st-eta" value="25-40 min" required placeholder="Tempo (ex: 20-35 min)" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
-              <input id="adm-st-pix" required placeholder="Chave Pix da loja" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+              <input id="adm-st-eta" value="25-40 min" required placeholder="Tempo (ex: 20-35 min)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+              <input id="adm-st-pix" placeholder="Chave Pix da loja (opcional)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             </div>
             <input id="adm-st-whatsapp" type="tel" placeholder="WhatsApp da loja com DDD (opcional, ex: 64 99999-9999)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             <div class="space-y-1.5">
@@ -7176,7 +7209,7 @@
           delivery_fee,
           is_open: true,
           approved: true,
-          pix_key: pix_key || 'pix@naporta.com.br',
+          pix_key: pix_key || '',
           pix_name: normalizeAscii(name, 25),
           credit_account: { enabled: false, closingDay: null, _whatsapp: whatsapp },
           image_url
@@ -7207,7 +7240,7 @@
         hoursText: 'Seg a Dom • 08:00 às 23:00',
         approved: true,
         pix_key_type: pix_key.includes('@') ? 'email' : 'telefone',
-        pix_key: pix_key || 'pix@naporta.com.br',
+        pix_key: pix_key || '',
         pix_name: normalizeAscii(name, 25),
         whatsapp,
         credit_account: { enabled: false, closingDay: null, _whatsapp: whatsapp },
@@ -7658,36 +7691,39 @@
         return cname === targetKey;
       });
 
-      let failedCount = 0;
-      for (const o of targetOrders) {
-        const nextItems = Array.isArray(o.items) ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true } : it) : o.items;
-        if (supabaseClient && isUuid(o.id)) {
-          try {
-            const { error } = await supabaseClient.from('orders').update({ items: nextItems }).eq('id', o.id);
-            if (error) { failedCount++; continue; }
-          } catch (e) { failedCount++; continue; }
+      const uuidIds = targetOrders.filter(o => isUuid(o.id)).map(o => o.id);
+      if (supabaseClient && uuidIds.length > 0) {
+        try {
+          const { error } = await supabaseClient.rpc('merchant_mark_credit_paid', { p_order_ids: uuidIds });
+          if (error) {
+            showToast('Erro ao dar baixa no servidor: ' + (error.message || 'tente novamente.'));
+            return;
+          }
+        } catch (e) {
+          showToast('Falha de conexão ao dar baixa na caderneta.');
+          return;
         }
+      }
+
+      for (const o of targetOrders) {
         o.creditPaid = true;
-        o.items = nextItems;
+        o.items = Array.isArray(o.items)
+          ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true, creditPaid: true, credit_paid: true } : it)
+          : o.items;
       }
 
       persistLocalState();
       closeModal();
       renderView();
-      if (failedCount > 0) {
-        showToast(`Atenção: ${failedCount} pedido(s) não puderam ser baixados no servidor.`);
-      } else {
-        showToast(`Conta de ${customerName} marcada como paga!`);
-      }
+      showToast(`Conta de ${customerName} marcada como paga!`);
     }
 
     async function settleSingleCreditOrder(orderId) {
       const o = state.orders.find(x => x.id === orderId);
       if (!o || o.creditPaid) return;
-      const nextItems = Array.isArray(o.items) ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true } : it) : o.items;
       if (supabaseClient && isUuid(o.id)) {
         try {
-          const { error } = await supabaseClient.from('orders').update({ items: nextItems }).eq('id', o.id);
+          const { error } = await supabaseClient.rpc('merchant_mark_credit_paid', { p_order_ids: [o.id] });
           if (error) {
             showToast('Erro ao dar baixa no servidor: ' + (error.message || 'tente novamente.'));
             return;
@@ -7698,7 +7734,9 @@
         }
       }
       o.creditPaid = true;
-      o.items = nextItems;
+      o.items = Array.isArray(o.items)
+        ? o.items.map((it, idx) => idx === 0 ? { ...it, _creditPaid: true, creditPaid: true, credit_paid: true } : it)
+        : o.items;
       persistLocalState();
       renderView();
       showToast(`Pedido ${o.code} marcado como pago!`);
