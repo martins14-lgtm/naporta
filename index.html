@@ -247,7 +247,7 @@
     const MAX_RECENT_ORDERS = 4;
     const STORAGE_BUCKET = 'naporta-media';
     const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery';
-    const PRIVACY_POLICY_URL = '';
+    const PRIVACY_POLICY_URL = 'https://appnaporta.com.br/privacidade.html';
 
     const INITIAL_URL_PARAMS = String(window.location.hash || '') + String(window.location.search || '');
     const IS_INITIAL_RECOVERY = INITIAL_URL_PARAMS.includes('type=recovery');
@@ -2855,6 +2855,25 @@
       renderProductDetailModal();
     }
 
+    function getAddonItemEffectiveState(store, it) {
+      if (!it) return { available: false, stock: 0, minStock: 3, isLinked: false, linkedProd: null };
+      if (it.linkedProductId) {
+        const lp = (store?.products || []).find(p => String(p.id) === String(it.linkedProductId));
+        if (lp) {
+          const st = Number(lp.stock ?? 12);
+          const ms = Number(lp.minStock ?? 3);
+          const avail = lp.available !== false && (lp.is_marmitex || st > 0);
+          return { available: avail, stock: lp.is_marmitex ? null : st, minStock: ms, isLinked: true, linkedProd: lp };
+        }
+      }
+      if (it.stock !== null && it.stock !== undefined && it.stock !== '') {
+        const st = Number(it.stock);
+        const ms = Number(it.minStock ?? 3);
+        return { available: Number.isFinite(st) ? st > 0 : true, stock: Number.isFinite(st) ? st : null, minStock: ms, isLinked: false, linkedProd: null };
+      }
+      return { available: true, stock: null, minStock: 3, isLinked: false, linkedProd: null };
+    }
+
     function getAddonGroupRules(group) {
       if (!group) return { required: false, min: 0, max: 0, freeCount: 0 };
       const rawMin = parseInt(group.minSelect ?? group.min_select ?? 0, 10) || 0;
@@ -3041,19 +3060,22 @@
 
                 <div class="divide-y divide-gray-100">
                   ${(g.items || []).map(it => {
+                    const eff = getAddonItemEffectiveState(store, it);
                     const q = draft.addons[it.id] || 0;
-                    const adImg = it.image_url || '';
+                    const adImg = it.image_url || eff.linkedProd?.image_url || '';
                     const priceVal = Number(it.price || 0);
                     const isSingle = rules.max === 1;
                     return `
-                      <div class="py-2.5 flex items-center justify-between gap-3">
+                      <div class="py-2.5 flex items-center justify-between gap-3 ${!eff.available ? 'opacity-50' : ''}">
                         <div class="min-w-0 flex-1">
                           <div class="text-xs font-bold text-graphite">${esc(it.name)}</div>
                           ${priceVal > 0 ? `<div class="text-[11px] font-semibold text-gray-500 mt-0.5">+ ${formatBRL(priceVal)}</div>` : ''}
                         </div>
                         <div class="flex items-center gap-2.5 shrink-0">
                           ${adImg ? `<img loading="lazy" decoding="async" src="${esc(adImg)}" onerror="${imgFallback(it.name)}" onclick="openImageZoom('${esc(adImg)}', '${esc(it.name)}')" alt="${esc(it.name)}" class="w-12 h-12 rounded-xl object-cover bg-surface border border-gray-200 shrink-0 cursor-zoom-in" />` : ''}
-                          ${isSingle ? `
+                          ${!eff.available ? `
+                            <span class="px-2 py-1 rounded-lg bg-gray-200 text-gray-600 text-[10px] font-bold">Indisponível</span>
+                          ` : (isSingle ? `
                             <button type="button" onclick="adjustDetailAddon('${it.id}', 1)" aria-label="Selecionar ${esc(it.name)}" class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition ${
                               q > 0 ? 'border-brand bg-brand text-white' : 'border-gray-300 bg-white hover:border-brand'
                             }">
@@ -3069,7 +3091,7 @@
                                 atMax ? 'bg-gray-100 text-gray-300' : 'bg-red-50 hover:bg-red-100 text-brand'
                               }">+</button>
                             </div>
-                          `}
+                          `)}
                         </div>
                       </div>
                     `;
@@ -4777,6 +4799,7 @@
         await syncOrdersFromSupabase();
         return;
       }
+      const touchedAddonGroups = new Set();
       state.cart.forEach(cartItem => {
         const prod = store.products.find(p => p.id === cartItem.productId);
         if (prod && !prod.is_marmitex) {
@@ -4789,6 +4812,37 @@
           } else if (nextStock <= (prod.minStock ?? 3)) {
             triggerSystemOrBarNotification(`Estoque acabando: ${prod.name}`, `Restam apenas ${nextStock} unidade(s) de "${prod.name}" na ${store.name}.`);
           }
+        }
+        (cartItem.selectedAddons || []).forEach(adRef => {
+          const grp = (store.addon_groups || []).find(g => String(g.id) === String(adRef.groupId));
+          const it = (grp?.items || []).find(x => String(x.id) === String(adRef.itemId));
+          if (!it) return;
+          const usedQty = Number(adRef.qty || 1) * Number(cartItem.qty || 1);
+          if (it.linkedProductId) {
+            const lp = (store.products || []).find(p => String(p.id) === String(it.linkedProductId));
+            if (lp && !lp.is_marmitex) {
+              const nextSt = Math.max(0, Number(lp.stock ?? 12) - usedQty);
+              lp.stock = nextSt;
+              if (nextSt === 0) lp.available = false;
+              if (supabaseClient && isUuid(lp.id)) {
+                supabaseClient.from('products').update({ stock: nextSt, available: lp.available }).eq('id', lp.id).then(() => {}).catch(() => {});
+              }
+            }
+          } else if (it.stock !== null && it.stock !== undefined && it.stock !== '') {
+            const nextSt = Math.max(0, Number(it.stock) - usedQty);
+            it.stock = nextSt;
+            touchedAddonGroups.add(grp);
+            if (nextSt === 0) {
+              triggerSystemOrBarNotification(`Adicional esgotado: ${it.name}`, `O adicional "${it.name}" acabou na ${store.name}.`);
+            } else if (nextSt <= Number(it.minStock ?? 3)) {
+              triggerSystemOrBarNotification(`Adicional acabando: ${it.name}`, `Restam ${nextSt} un. de "${it.name}" na ${store.name}.`);
+            }
+          }
+        });
+      });
+      touchedAddonGroups.forEach(grp => {
+        if (supabaseClient && isUuid(grp.id)) {
+          supabaseClient.from('addon_groups').update({ items: grp.items }).eq('id', grp.id).then(() => {}).catch(() => {});
         }
       });
 
@@ -5596,19 +5650,32 @@
 
                 <div class="space-y-2">
                   ${draft.items.map((row, idx) => `
-                    <div class="flex items-center gap-1.5 bg-surface border border-gray-200/80 rounded-xl p-2">
-                      <label for="ag-row-file-${idx}" title="Foto do adicional" class="relative w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center overflow-hidden cursor-pointer shrink-0 hover:border-brand transition">
-                        ${row.image_url
-                          ? `<img id="ag-row-preview-${idx}" src="${esc(row.image_url)}" alt="" class="w-full h-full object-cover" />`
-                          : `<img id="ag-row-preview-${idx}" alt="" class="hidden w-full h-full object-cover" /><span id="ag-row-cam-${idx}" class="text-sm">📷</span>`
-                        }
-                      </label>
-                      <input id="ag-row-file-${idx}" type="file" accept="image/*" class="hidden" onchange="uploadAddonRowImage(this, ${idx})" />
-                      <input type="text" value="${esc(row.name)}" oninput="state.addonGroupDraft.items[${idx}].name = this.value" placeholder="Ex: Leite Condensado" class="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-white border border-gray-200 text-xs outline-none focus:border-brand" />
-                      <input type="number" step="0.50" min="0" value="${esc(row.price)}" oninput="state.addonGroupDraft.items[${idx}].price = this.value" placeholder="R$ 0" class="w-[70px] px-2 py-2 rounded-lg bg-white border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand shrink-0" />
-                      ${draft.items.length > 1 ? `
-                        <button type="button" onclick="removeAddonDraftRow(${idx})" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-brand text-xs font-black shrink-0">✕</button>
-                      ` : ''}
+                    <div class="bg-surface border border-gray-200/80 rounded-xl p-2 space-y-1.5">
+                      <div class="flex items-center gap-1.5">
+                        <label for="ag-row-file-${idx}" title="Foto do adicional" class="relative w-10 h-10 rounded-lg bg-white border border-gray-200 flex items-center justify-center overflow-hidden cursor-pointer shrink-0 hover:border-brand transition">
+                          ${row.image_url
+                            ? `<img id="ag-row-preview-${idx}" src="${esc(row.image_url)}" alt="" class="w-full h-full object-cover" />`
+                            : `<img id="ag-row-preview-${idx}" alt="" class="hidden w-full h-full object-cover" /><span id="ag-row-cam-${idx}" class="text-sm">📷</span>`
+                          }
+                        </label>
+                        <input id="ag-row-file-${idx}" type="file" accept="image/*" class="hidden" onchange="uploadAddonRowImage(this, ${idx})" />
+                        <input type="text" value="${esc(row.name)}" oninput="state.addonGroupDraft.items[${idx}].name = this.value" placeholder="Ex: Leite Condensado" class="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-white border border-gray-200 text-xs outline-none focus:border-brand" />
+                        <input type="number" step="0.50" min="0" value="${esc(row.price)}" oninput="state.addonGroupDraft.items[${idx}].price = this.value" placeholder="R$ 0" class="w-[68px] px-2 py-2 rounded-lg bg-white border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand shrink-0" />
+                        ${draft.items.length > 1 ? `
+                          <button type="button" onclick="removeAddonDraftRow(${idx})" class="w-7 h-7 rounded-lg bg-red-50 hover:bg-red-100 text-brand text-xs font-black shrink-0">✕</button>
+                        ` : ''}
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        ${(store.products || []).length > 0 ? `
+                          <select onchange="linkAddonDraftProduct(${idx}, '${store.id}', this.value)" class="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-graphite outline-none focus:border-brand">
+                            <option value="">Item próprio (ou vincule a produto...)</option>
+                            ${(store.products || []).filter(p => !p.is_marmitex).map(p => `<option value="${p.id}" ${row.linkedProductId === p.id ? 'selected' : ''}>🔗 ${esc(p.name)} (${formatBRL(p.price)})</option>`).join('')}
+                          </select>
+                        ` : ''}
+                        ${!row.linkedProductId ? `
+                          <input type="number" min="0" value="${esc(row.stock ?? '')}" oninput="state.addonGroupDraft.items[${idx}].stock = this.value" placeholder="Estoque (opc.)" class="w-[96px] px-2 py-1.5 rounded-lg bg-white border border-gray-200 text-[10px] font-bold text-graphite outline-none focus:border-brand shrink-0" />
+                        ` : `<span class="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-extrabold shrink-0">Usa estoque do produto</span>`}
+                      </div>
                     </div>
                   `).join('')}
                 </div>
@@ -5655,15 +5722,31 @@
                     <button type="button" onclick="removeMerchantAddonGroup('${store.id}', '${g.id}')" class="px-2.5 py-1 rounded-lg bg-red-50 text-brand text-[10px] font-extrabold shrink-0">Remover</button>
                   </div>
                   <div class="space-y-1">
-                    ${(g.items || []).map(it => `
-                      <div class="flex items-center justify-between gap-2 text-[11px] bg-surface px-2.5 py-1.5 rounded-lg">
-                        <div class="flex items-center gap-2 min-w-0">
+                    ${(g.items || []).map(it => {
+                      const eff = getAddonItemEffectiveState(store, it);
+                      const isLow = eff.stock !== null && eff.stock <= eff.minStock;
+                      return `
+                      <div class="flex items-center justify-between gap-2 text-[11px] bg-surface px-2.5 py-1.5 rounded-lg flex-wrap">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
                           ${it.image_url ? `<img loading="lazy" decoding="async" src="${esc(it.image_url)}" onerror="${imgFallback(it.name)}" alt="" class="w-7 h-7 rounded-md object-cover shrink-0 border border-gray-200" />` : ''}
-                          <span class="font-semibold text-graphite truncate">${esc(it.name)}</span>
+                          <div class="min-w-0">
+                            <span class="font-semibold text-graphite truncate block">${esc(it.name)}</span>
+                            ${eff.isLinked
+                              ? `<span class="text-[9px] font-extrabold ${isLow ? 'text-brand' : 'text-emerald-700'}">🔗 Vinculado • ${eff.stock !== null ? `${eff.stock} un.` : 'ativo'}</span>`
+                              : (eff.stock !== null ? `<span class="text-[9px] font-extrabold ${isLow ? 'text-brand' : 'text-gray-500'}">Estoque: ${eff.stock} un.</span>` : '')
+                            }
+                          </div>
                         </div>
-                        <span class="font-bold shrink-0 ${Number(it.price || 0) > 0 ? 'text-brand' : 'text-emerald-700'}">${Number(it.price || 0) > 0 ? `+ ${formatBRL(it.price)}` : 'Grátis'}</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          ${!eff.isLinked && eff.stock !== null ? `
+                            <button type="button" onclick="adjustAddonItemStock('${store.id}', '${g.id}', '${it.id}', -1)" class="w-6 h-6 rounded bg-white border border-gray-200 font-black text-xs">-</button>
+                            <button type="button" onclick="adjustAddonItemStock('${store.id}', '${g.id}', '${it.id}', 1)" class="w-6 h-6 rounded bg-white border border-gray-200 font-black text-xs">+</button>
+                            <button type="button" onclick="adjustAddonItemStock('${store.id}', '${g.id}', '${it.id}', 10)" class="px-1.5 h-6 rounded bg-brand text-white text-[10px] font-extrabold">+10</button>
+                          ` : ''}
+                          <span class="font-bold shrink-0 ${Number(it.price || 0) > 0 ? 'text-brand' : 'text-emerald-700'}">${Number(it.price || 0) > 0 ? `+ ${formatBRL(it.price)}` : 'Grátis'}</span>
+                        </div>
                       </div>
-                    `).join('')}
+                    `; }).join('')}
                   </div>
                 </div>
               `; }).join('')
@@ -6229,12 +6312,50 @@
           freeCount: 0,
           productIds: [],
           items: [
-            { name: '', price: '', image_url: '' },
-            { name: '', price: '', image_url: '' }
+            { name: '', price: '', image_url: '', linkedProductId: '', stock: '', minStock: 3 },
+            { name: '', price: '', image_url: '', linkedProductId: '', stock: '', minStock: 3 }
           ]
         };
       }
       return state.addonGroupDraft;
+    }
+
+    function linkAddonDraftProduct(idx, storeId, productId) {
+      const d = ensureAddonGroupDraft();
+      const row = d.items[idx];
+      if (!row) return;
+      row.linkedProductId = productId || '';
+      if (productId) {
+        const store = state.stores.find(s => String(s.id) === String(storeId));
+        const prod = (store?.products || []).find(p => String(p.id) === String(productId));
+        if (prod) {
+          row.name = prod.name;
+          row.price = Number(prod.price || 0).toFixed(2);
+          row.image_url = prod.image_url || '';
+          row.stock = '';
+        }
+      }
+      renderView();
+    }
+
+    async function adjustAddonItemStock(storeId, groupId, itemId, delta) {
+      const store = state.stores.find(s => s.id === storeId);
+      const grp = (store?.addon_groups || []).find(g => g.id === groupId);
+      const it = (grp?.items || []).find(x => x.id === itemId);
+      if (!it || it.linkedProductId) return;
+      const next = Math.max(0, Number(it.stock || 0) + delta);
+      it.stock = next;
+      persistLocalState();
+      if (supabaseClient && isUuid(grp.id)) {
+        try {
+          await ensureFreshAuthSession();
+          await supabaseClient.from('addon_groups').update({ items: grp.items }).eq('id', grp.id);
+        } catch (e) {}
+      }
+      renderView();
+      if (next > 0 && next <= Number(it.minStock ?? 3)) {
+        triggerSystemOrBarNotification(`Adicional acabando: ${it.name}`, `Restam ${next} un. de "${it.name}" em ${grp.title}.`);
+      }
     }
 
     function toggleAddonDraftRequired(checked) {
@@ -6251,7 +6372,7 @@
 
     function addAddonDraftRow() {
       const d = ensureAddonGroupDraft();
-      d.items.push({ name: '', price: '', image_url: '' });
+      d.items.push({ name: '', price: '', image_url: '', linkedProductId: '', stock: '', minStock: 3 });
       renderView();
     }
 
@@ -6344,12 +6465,19 @@
       }
 
       const items = (d.items || [])
-        .map((row, idx) => ({
-          id: `ai-${Date.now()}-${idx}`,
-          name: String(row.name || '').trim(),
-          price: Math.max(0, parseFloat(String(row.price || '0').replace(',', '.')) || 0),
-          image_url: String(row.image_url || '').trim()
-        }))
+        .map((row, idx) => {
+          const rawStock = String(row.stock ?? '').trim();
+          const parsedStock = (!row.linkedProductId && rawStock !== '') ? Math.max(0, parseInt(rawStock, 10) || 0) : null;
+          return {
+            id: `ai-${Date.now()}-${idx}`,
+            name: String(row.name || '').trim(),
+            price: Math.max(0, parseFloat(String(row.price || '0').replace(',', '.')) || 0),
+            image_url: String(row.image_url || '').trim(),
+            linkedProductId: row.linkedProductId || null,
+            stock: parsedStock,
+            minStock: 3
+          };
+        })
         .filter(it => it.name);
 
       if (items.length === 0) {
