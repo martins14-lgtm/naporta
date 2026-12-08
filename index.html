@@ -317,326 +317,6 @@
       { id: 'm-maionese', cat: 'Saladas', name: 'Salada de Maionese', price50g: 1.60, def: 0, max: 200 }
     ];
 
-    const SEED_STORES = [
-      {
-        id: 'store-di-napolitana',
-        name: 'Di Napolitana',
-        city: 'Piranhas - GO',
-        partner_email: 'dinapolitana@naporta.com.br',
-        category: 'Restaurantes',
-        subtitle: 'Pizzaria Napolitana • Fermentação 48h',
-        rating: 4.9,
-        eta: '30-45 min',
-        delivery_fee: 0,
-        is_open: true,
-        autoHours: false,
-        openTime: '08:00',
-        closeTime: '23:00',
-        openDays: [0, 1, 2, 3, 4, 5, 6],
-        hoursText: 'Seg a Dom • 08:00 às 23:00',
-        approved: true,
-        pix_key_type: 'email',
-        pix_key: 'pix@dinapolitana.com.br',
-        pix_name: 'DI NAPOLITANA',
-        image_url: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=600&q=80',
-        addon_groups: [
-          {
-            id: 'ag-dn-1',
-            title: 'Bordas & Extras',
-            subtitle: 'Opcional • Escolha quantos quiser',
-            items: [
-              { id: 'ai-dn-1', name: 'Borda Recheada Catupiry', price: 10.00 },
-              { id: 'ai-dn-2', name: 'Azeite Trufado (sachê)', price: 4.50 },
-              { id: 'ai-dn-3', name: 'Extra Manjericão Fresco', price: 3.00 }
-            ]
-          },
-          {
-            id: 'ag-dn-2',
-            title: 'Bebidas Geladas',
-            subtitle: 'Adicione ao seu pedido',
-            items: [
-              { id: 'ai-dn-4', name: 'Coca-Cola Lata 350ml', price: 6.50 },
-              { id: 'ai-dn-5', name: 'Guaraná Antarctica 2L', price: 12.00 },
-              { id: 'ai-dn-6', name: 'Água Mineral sem Gás 500ml', price: 4.00 }
-            ]
-          }
-        ],
-        products: [
-          {
-            id: 'p-dn-1',
-            section: 'Pizzas Napolitanas',
-            name: 'Margherita Verace',
-            description: 'Molho pelati italiano, fior di latte, manjericão fresco e azeite extravirgem.',
-            price: 54.90,
-            stock: 20,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1604068549290-dea0e4a305ca?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-dn-2',
-            section: 'Pizzas Napolitanas',
-            name: 'Calabresa Artesanal',
-            description: 'Calabresa curada fatiada fina, cebola roxa e mussarela especial.',
-            price: 58.90,
-            stock: 15,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-dn-3',
-            section: 'Pizzas Napolitanas',
-            name: 'Quattro Formaggi',
-            description: 'Fior di latte, gorgonzola dolce, parmesão 24 meses e provolone.',
-            price: 62.90,
-            stock: 12,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=500&q=80'
-          }
-        ]
-      },
-      {
-        id: 'store-sabor-cerrado',
-        name: 'Sabor do Cerrado Marmitaria',
-        city: 'Piranhas - GO',
-        partner_email: 'saborcerrado@naporta.com.br',
-        category: 'Marmitex',
-        subtitle: 'Monte sua marmitex de 50g em 50g',
-        rating: 4.9,
-        eta: '25-35 min',
-        delivery_fee: 5.00,
-        is_open: true,
-        autoHours: false,
-        openTime: '10:00',
-        closeTime: '15:00',
-        openDays: [0, 1, 2, 3, 4, 5, 6],
-        hoursText: 'Seg a Dom • 10:00 às 15:00',
-        approved: true,
-        pix_key_type: 'telefone',
-        pix_key: '+5564999112233',
-        pix_name: 'SABOR DO CERRADO',
-        image_url: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80',
-        addon_groups: [
-          {
-            id: 'ag-sc-1',
-            title: 'Descartáveis',
-            subtitle: 'Opcional',
-            items: [
-              { id: 'ai-sc-1', name: 'Enviar talheres descartáveis', price: 0.00 },
-              { id: 'ai-sc-2', name: 'Molho de pimenta artesanal', price: 2.00 }
-            ]
-          },
-          {
-            id: 'ag-sc-2',
-            title: 'Bebidas',
-            subtitle: 'Adicione uma bebida gelada',
-            items: [
-              { id: 'ai-sc-3', name: 'Suco Natural de Laranja 300ml', price: 7.00 },
-              { id: 'ai-sc-4', name: 'Refrigerante Lata 350ml', price: 6.00 }
-            ]
-          }
-        ],
-        products: [
-          {
-            id: 'p-sc-marmitex',
-            section: 'Monte do Seu Jeito',
-            name: 'Monte sua Marmitex (50g em 50g)',
-            description: 'Escolha cada ingrediente por peso exato: base, carnes, acompanhamentos e saladas.',
-            price: 3.00,
-            available: true,
-            is_marmitex: true,
-            image_url: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-sc-2',
-            section: 'Marmitex Prontas',
-            name: 'Marmitex Executiva Picanha (500g)',
-            description: 'Arroz soltinho, feijão carioca, picanha na chapa, farofa de bacon e vinagrete.',
-            price: 29.90,
-            stock: 18,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-sc-3',
-            section: 'Bebidas',
-            name: 'Suco Natural de Laranja 500ml',
-            description: 'Espremido na hora, 100% fruta e gelado.',
-            price: 9.50,
-            stock: 20,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1613478223719-2ab802602423?auto=format&fit=crop&w=500&q=80'
-          }
-        ]
-      },
-      {
-        id: 'store-delicias-pote',
-        name: 'Delícias no Pote',
-        city: 'Piranhas - GO',
-        partner_email: 'delicias@naporta.com.br',
-        category: 'Docerias',
-        subtitle: 'Bolos no pote, brigadeiros e cheesecakes',
-        rating: 4.9,
-        eta: '20-35 min',
-        delivery_fee: 4.00,
-        is_open: true,
-        autoHours: false,
-        openTime: '09:00',
-        closeTime: '22:00',
-        openDays: [0, 1, 2, 3, 4, 5, 6],
-        hoursText: 'Seg a Dom • 09:00 às 22:00',
-        approved: true,
-        pix_key_type: 'email',
-        pix_key: 'delicias@naporta.com.br',
-        pix_name: 'DELICIAS NO POTE',
-        image_url: 'https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?auto=format&fit=crop&w=600&q=80',
-        addon_groups: [
-          {
-            id: 'ag-dp-1',
-            title: 'Extras Doces',
-            subtitle: 'Opcional',
-            items: [
-              { id: 'ai-dp-1', name: 'Colherzinha descartável', price: 0.00 },
-              { id: 'ai-dp-2', name: 'Calda Extra de Nutella', price: 4.00 }
-            ]
-          }
-        ],
-        products: [
-          {
-            id: 'p-dp-1',
-            section: 'Bolos & Sobremesas',
-            name: 'Bolo no Pote Ninho com Nutella',
-            description: 'Bolo de chocolate molhadinho, creme de leite Ninho e Nutella original (250g).',
-            price: 16.90,
-            stock: 15,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-dp-2',
-            section: 'Bolos & Sobremesas',
-            name: 'Cheesecake Ferrero Rocher',
-            description: 'Base crocante, creme de avelã e bombom Ferrero inteiro.',
-            price: 22.90,
-            stock: 10,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=500&q=80'
-          }
-        ]
-      },
-      {
-        id: 'store-farmacia-central',
-        name: 'Farmácia Central Goiás',
-        city: 'Piranhas - GO',
-        partner_email: 'farmacia@naporta.com.br',
-        category: 'Farmácias',
-        subtitle: 'Medicamentos OTC, vitaminas e higiene',
-        rating: 4.8,
-        eta: '15-25 min',
-        delivery_fee: 5.00,
-        is_open: true,
-        autoHours: false,
-        openTime: '07:00',
-        closeTime: '23:00',
-        openDays: [0, 1, 2, 3, 4, 5, 6],
-        hoursText: 'Seg a Dom • 07:00 às 23:00',
-        approved: true,
-        pix_key_type: 'cnpj',
-        pix_key: '12345678000199',
-        pix_name: 'FARMACIA CENTRAL GO',
-        image_url: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=600&q=80',
-        addon_groups: [],
-        products: [
-          {
-            id: 'p-fc-1',
-            section: 'Medicamentos & Vitaminas',
-            name: 'Dipirona Sódica 500mg (10 comp.)',
-            description: 'Analgésico e antitérmico isento de prescrição.',
-            price: 8.90,
-            stock: 30,
-            minStock: 5,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-fc-2',
-            section: 'Medicamentos & Vitaminas',
-            name: 'Vitamina C Efervescente 1g',
-            description: 'Tubo com 10 comprimidos sabor laranja.',
-            price: 18.50,
-            stock: 20,
-            minStock: 4,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1550572017-edd951aa8f72?auto=format&fit=crop&w=500&q=80'
-          }
-        ]
-      },
-      {
-        id: 'store-super-piranhas',
-        name: 'Supermercado Piranhas',
-        city: 'Piranhas - GO',
-        partner_email: 'superpiranhas@naporta.com.br',
-        category: 'Supermercados',
-        subtitle: 'Hortifrúti, mercearia e bebidas geladas',
-        rating: 4.8,
-        eta: '35-50 min',
-        delivery_fee: 7.00,
-        is_open: true,
-        autoHours: false,
-        openTime: '07:30',
-        closeTime: '21:00',
-        openDays: [0, 1, 2, 3, 4, 5, 6],
-        hoursText: 'Seg a Dom • 07:30 às 21:00',
-        approved: true,
-        pix_key_type: 'email',
-        pix_key: 'superpiranhas@pix.com.br',
-        pix_name: 'SUPER PIRANHAS',
-        image_url: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80',
-        addon_groups: [],
-        products: [
-          {
-            id: 'p-sp-1',
-            section: 'Hortifrúti & Mercearia',
-            name: 'Kit Hortifrúti Fresco (3kg)',
-            description: 'Tomate, cebola, batata inglesa e alface selecionados.',
-            price: 26.90,
-            stock: 15,
-            minStock: 3,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1610348725531-843dff563e2c?auto=format&fit=crop&w=500&q=80'
-          },
-          {
-            id: 'p-sp-2',
-            section: 'Hortifrúti & Mercearia',
-            name: 'Café Torrado Especial 500g',
-            description: 'Grãos arábica selecionados, torra média.',
-            price: 21.90,
-            stock: 25,
-            minStock: 5,
-            available: true,
-            is_marmitex: false,
-            image_url: 'https://images.unsplash.com/photo-1559056199-641a0ac8b55e?auto=format&fit=crop&w=500&q=80'
-          }
-        ]
-      }
-    ];
-
     // =========================================================================
     // 3. ESTADO GLOBAL DA APLICAÇÃO
     // =========================================================================
@@ -736,7 +416,8 @@
       callSignalChannel: null,
       deferredInstallPrompt: null,
       splashDismissed: false,
-      addonGroupDraft: null
+      addonGroupDraft: null,
+      isSubmittingOrder: false
     };
 
     // =========================================================================
@@ -1546,6 +1227,18 @@
       }
     }
 
+    async function deleteSupabaseStorageImage(url) {
+      if (!supabaseClient || !url) return;
+      try {
+        const marker = `/storage/v1/object/public/${STORAGE_BUCKET}/`;
+        const idx = String(url).indexOf(marker);
+        if (idx === -1) return;
+        const filePath = decodeURIComponent(String(url).slice(idx + marker.length).split('?')[0]);
+        if (!filePath) return;
+        await supabaseClient.storage.from(STORAGE_BUCKET).remove([filePath]);
+      } catch (e) {}
+    }
+
     function getDefaultPaymentDiscount() {
       return { enabled: false, method: 'pix', percent: 10, minOrder: 0, allowStacking: false };
     }
@@ -2178,6 +1871,10 @@
     async function removeMerchantStoryById(storeId, storyId) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store) return;
+      const targetStory = getActiveStoreStories(store).find(st => st.id === storyId);
+      if (targetStory?.imageUrl && targetStory.imageUrl !== store.image_url) {
+        deleteSupabaseStorageImage(targetStory.imageUrl);
+      }
       const remaining = getActiveStoreStories(store).filter(st => st.id !== storyId);
       store.story = remaining.length > 0 ? { active: true, items: remaining } : null;
       persistLocalState();
@@ -2195,6 +1892,11 @@
     async function removeMerchantStory(storeId) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store) return;
+      getActiveStoreStories(store).forEach(st => {
+        if (st.imageUrl && st.imageUrl !== store.image_url) {
+          deleteSupabaseStorageImage(st.imageUrl);
+        }
+      });
       store.story = null;
       persistLocalState();
 
@@ -3499,11 +3201,27 @@
 
           <div class="bg-white rounded-3xl border border-gray-200/90 shadow-sm p-5 space-y-4">
             <div class="text-center space-y-1">
-              <div class="w-12 h-12 rounded-2xl bg-brand text-white mx-auto flex items-center justify-center shadow-md shadow-brand/25">
-                ${renderNaPortaLogoSvg('w-7 h-7 text-white')}
+              <div class="w-14 h-14 rounded-2xl bg-brand text-white mx-auto flex items-center justify-center shadow-md shadow-brand/25">
+                ${renderNaPortaLogoSvg('w-8 h-8 text-white')}
               </div>
-              <h2 class="text-lg font-black text-graphite">Na<span class="text-brand">Porta</span></h2>
-              <p class="text-xs text-gray-500">${isSignup ? 'Crie sua conta com e-mail e senha para fazer pedidos.' : 'Entre com seu e-mail e senha para pedir e acompanhar entregas.'}</p>
+              <h2 class="text-xl font-black text-graphite pt-1">Na<span class="text-brand">Porta</span></h2>
+              <p class="text-xs text-gray-500">Peça sem sair de casa em segundos</p>
+            </div>
+
+            <button type="button" onclick="signInWithGoogle()" class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-gray-50 active:scale-[0.99] border border-gray-300 text-graphite text-xs font-extrabold flex items-center justify-center gap-2.5 shadow-2xs transition">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+                <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+              </svg>
+              <span>Continuar com Google</span>
+            </button>
+
+            <div class="flex items-center gap-3">
+              <div class="h-px flex-1 bg-gray-200"></div>
+              <span class="text-[11px] font-medium text-gray-400">ou use seu e-mail</span>
+              <div class="h-px flex-1 bg-gray-200"></div>
             </div>
 
             <div class="grid grid-cols-2 gap-1.5 bg-surface p-1 rounded-2xl">
@@ -3523,12 +3241,12 @@
                 </div>
               ` : ''}
               <div>
-                <label for="auth-email-input" class="block text-[11px] font-bold text-gray-500 mb-1">Seu e-mail</label>
+                <label for="auth-email-input" class="block text-[11px] font-bold text-gray-500 mb-1">E-mail</label>
                 <input id="auth-email-input" name="email" type="email" required autocomplete="username" value="${esc(state.otpEmail)}" placeholder="voce@exemplo.com" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
               </div>
               <div>
-                <label for="auth-pass-input" class="block text-[11px] font-bold text-gray-500 mb-1">Sua senha</label>
-                <input id="auth-pass-input" name="password" type="password" required minlength="6" autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="Mínimo 6 caracteres" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
+                <label for="auth-pass-input" class="block text-[11px] font-bold text-gray-500 mb-1">Senha</label>
+                <input id="auth-pass-input" name="password" type="password" required minlength="6" autocomplete="${isSignup ? 'new-password' : 'current-password'}" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-medium text-graphite focus:outline-none focus:bg-white focus:border-brand" />
               </div>
               <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-sm transition">
                 ${isSignup ? 'Criar minha conta' : 'Entrar na conta'}
@@ -3540,20 +3258,44 @@
               ` : ''}
             </form>
 
-            <div class="pt-3 border-t border-gray-100 flex flex-col items-center gap-2">
-              <button type="button" onclick="openPrivacyPolicyModal()" class="text-[11px] font-semibold text-gray-500 hover:text-graphite underline">
-                Política de Privacidade e Termos (LGPD)
+            <p class="text-[11px] text-gray-500 text-center leading-relaxed px-2">
+              Ao continuar, você concorda com os
+              <button type="button" onclick="openPrivacyPolicyModal()" class="font-semibold text-graphite underline hover:text-brand">Termos de Uso</button>
+              e
+              <button type="button" onclick="openPrivacyPolicyModal()" class="font-semibold text-graphite underline hover:text-brand">Privacidade</button>.
+            </p>
+
+            <div class="pt-3 border-t border-gray-100 flex items-center justify-center gap-2 text-[11px]">
+              <button type="button" onclick="enterPartnerPanel()" class="font-extrabold text-brand hover:underline">
+                Sou lojista (Parceiro)
               </button>
-              <button type="button" onclick="enterPartnerPanel()" class="text-[11px] font-bold text-brand hover:underline">
-                É lojista? Entrar no Painel do Parceiro
-              </button>
-              <button type="button" onclick="enterAdminPanel()" class="text-[11px] font-semibold text-graphite/75 hover:text-graphite hover:underline">
-                Acesso Administrativo
+              <span class="text-gray-300">•</span>
+              <button type="button" onclick="enterAdminPanel()" class="font-semibold text-gray-500 hover:text-graphite hover:underline">
+                Admin
               </button>
             </div>
           </div>
         </div>
       `;
+    }
+
+    async function signInWithGoogle() {
+      if (!supabaseClient) {
+        showToast('Conexão com o servidor indisponível no momento.');
+        return;
+      }
+      try {
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo }
+        });
+        if (error) {
+          showToast('Login com Google indisponível no momento. Use e-mail e senha.');
+        }
+      } catch (e) {
+        showToast('Não foi possível iniciar o login com Google.');
+      }
     }
 
     async function submitCustomerAuth(ev) {
@@ -3911,7 +3653,7 @@
               <span class="text-xs text-brand font-bold">›</span>
             </button>
             <button type="button" onclick="openPrivacyPolicyModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
-              <span class="text-xs font-bold text-graphite">Política de Privacidade</span>
+              <span class="text-xs font-bold text-graphite">Termos de Uso e Privacidade</span>
               <span class="text-xs text-gray-500">›</span>
             </button>
             <button type="button" onclick="enterPartnerPanel()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
@@ -3951,14 +3693,16 @@
       openModal(`
         <div class="w-full max-w-[400px] max-h-[84vh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl anim-sheet">
           <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between shrink-0">
-            <h3 class="text-sm font-black text-graphite">Política de Privacidade • NaPorta</h3>
+            <h3 class="text-sm font-black text-graphite">Termos de Uso e Privacidade • NaPorta</h3>
             <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-surface text-graphite font-bold">✕</button>
           </div>
           <div class="p-4 overflow-y-auto space-y-2.5 text-xs text-gray-600 leading-relaxed">
-            <p><strong class="text-graphite">1. Dados coletados:</strong> coletamos apenas seu e-mail (para login), nome, telefone e endereço informados no momento do pedido, exclusivamente para entrega e comunicação com a loja escolhida.</p>
-            <p><strong class="text-graphite">2. Pagamentos:</strong> o NaPorta não armazena dados de cartão de crédito ou débito. Pagamentos via Pix são feitos diretamente para a chave do estabelecimento.</p>
-            <p><strong class="text-graphite">3. Chat e Chamadas de Voz:</strong> usados apenas durante pedidos ativos para suporte entre cliente e loja, sendo encerrados após a entrega.</p>
-            <p><strong class="text-graphite">4. Exclusão de dados (LGPD):</strong> você pode apagar permanentemente sua conta e todos os seus dados a qualquer momento pela opção <em>"Excluir minha conta e dados"</em> no Perfil.</p>
+            <p><strong class="text-graphite">1. Papel do NaPorta (Termos de Uso):</strong> o NaPorta atua exclusivamente como plataforma tecnológica de intermediação entre clientes e estabelecimentos parceiros. O preparo, qualidade, preços, prazos de entrega, troco, cancelamentos e eventuais reembolsos são de responsabilidade integral do estabelecimento escolhido.</p>
+            <p><strong class="text-graphite">2. Dados coletados (LGPD):</strong> coletamos apenas seu e-mail (para login), nome, telefone e endereço informados no momento do pedido, exclusivamente para entrega e comunicação com a loja escolhida.</p>
+            <p><strong class="text-graphite">3. Pagamentos:</strong> o NaPorta não armazena dados de cartão de crédito ou débito. Pagamentos via Pix são feitos diretamente para a chave do estabelecimento.</p>
+            <p><strong class="text-graphite">4. Chat e Chamadas de Voz:</strong> usados apenas durante pedidos ativos para suporte entre cliente e loja, sendo encerrados após a entrega.</p>
+            <p><strong class="text-graphite">5. Exclusão de dados (LGPD):</strong> você pode apagar permanentemente sua conta e todos os seus dados a qualquer momento pela opção <em>"Excluir minha conta e dados"</em> no Perfil.</p>
+            <p class="pt-1 border-t border-gray-100 text-[11px] text-gray-500"><strong class="text-graphite">Contato e Suporte:</strong> suporte@apnaporta.com.br • apnaporta.com.br</p>
           </div>
           <div class="p-3.5 border-t border-gray-200 shrink-0">
             <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-graphite text-white text-xs font-extrabold">Entendi</button>
@@ -4721,6 +4465,7 @@
 
     async function submitFinalOrder(ev) {
       ev.preventDefault();
+      if (state.isSubmittingOrder) return;
       saveCheckoutDraftInputs();
 
       if (state.checkout.paymentMethod === 'cash') {
@@ -4748,6 +4493,22 @@
       const store = state.stores.find(s => s.id === state.cart[0].storeId);
       if (!store) { showToast('Estabelecimento não encontrado.'); return; }
 
+      const submitBtn = ev.target?.querySelector('button[type="submit"]');
+      const origSubmitText = submitBtn ? submitBtn.textContent : '';
+      state.isSubmittingOrder = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Enviando pedido...';
+      }
+      const releaseOrderLock = () => {
+        state.isSubmittingOrder = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origSubmitText || 'Confirmar Pedido';
+        }
+      };
+
+      try {
       if (supabaseClient && isUuid(store.id)) {
         try {
           const { data: liveStore } = await supabaseClient
@@ -4881,7 +4642,16 @@
           });
 
           if (rpcErr || !rpcData) {
-            showToast('Erro ao enviar pedido: ' + (rpcErr?.message || 'tente novamente.'));
+            const errMsg = String(rpcErr?.message || '');
+            if (/jwt|expired|not authenticated|unauthorized|invalid claim/i.test(errMsg) || rpcErr?.status === 401) {
+              state.user = null;
+              persistLocalState();
+              closeModal();
+              navigateCustomer('profile');
+              showToast('Sua sessão expirou. Entre novamente — sua sacola continua salva!');
+              return;
+            }
+            showToast('Erro ao enviar pedido: ' + (errMsg || 'tente novamente.'));
             return;
           }
           const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
@@ -4942,6 +4712,9 @@
       checkAndNotifyNewMerchantOrders();
       updateCartBadge();
       openOrderSuccessModal(newOrder);
+      } finally {
+        releaseOrderLock();
+      }
     }
 
     function openOrderSuccessModal(order) {
@@ -6506,6 +6279,10 @@
     async function removeMerchantAddonGroup(storeId, groupId) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store) return;
+      const grp = (store.addon_groups || []).find(g => g.id === groupId);
+      (grp?.items || []).forEach(it => {
+        if (it.image_url) deleteSupabaseStorageImage(it.image_url);
+      });
       store.addon_groups = (store.addon_groups || []).filter(g => g.id !== groupId);
       persistLocalState();
       if (supabaseClient && isUuid(groupId)) {
@@ -6851,7 +6628,11 @@
         return;
       }
 
+      const oldStoreImg = store.image_url;
       if (newImg) store.image_url = newImg;
+      if (newImg && oldStoreImg && oldStoreImg !== newImg) {
+        deleteSupabaseStorageImage(oldStoreImg);
+      }
       if (newSub) store.subtitle = newSub;
       store.whatsapp = rawWhats;
       store.credit_account = { ...(store.credit_account || { enabled: false, closingDay: null }), _whatsapp: rawWhats };
@@ -6985,12 +6766,16 @@
       const prod = store?.products.find(p => p.id === productId);
       if (!store || !prod) return;
 
+      const oldProdImg = prod.image_url;
       prod.name = (document.getElementById('ep-name')?.value || '').trim() || prod.name;
       prod.section = (document.getElementById('ep-section')?.value || '').trim() || 'Cardápio';
       prod.price = parseFloat(document.getElementById('ep-price')?.value) || prod.price;
       prod.stock = Math.max(0, parseInt(document.getElementById('ep-stock')?.value, 10) || 0);
       prod.minStock = Math.max(1, parseInt(document.getElementById('ep-min')?.value, 10) || 3);
       prod.image_url = (document.getElementById('ep-img')?.value || '').trim() || store.image_url;
+      if (oldProdImg && oldProdImg !== prod.image_url && oldProdImg !== store.image_url) {
+        deleteSupabaseStorageImage(oldProdImg);
+      }
       prod.description = (document.getElementById('ep-desc')?.value || '').trim();
       if (prod.stock === 0) prod.available = false;
 
@@ -7035,6 +6820,10 @@
     async function deleteMerchantProduct(storeId, productId) {
       const store = state.stores.find(s => s.id === storeId);
       if (!store) return;
+      const prod = (store.products || []).find(p => p.id === productId);
+      if (prod?.image_url && prod.image_url !== store.image_url) {
+        deleteSupabaseStorageImage(prod.image_url);
+      }
       store.products = (store.products || []).filter(p => p.id !== productId);
       persistLocalState();
 
@@ -7454,16 +7243,21 @@
       ev.preventDefault();
       const email = (document.getElementById('a-login-email')?.value || '').trim().toLowerCase();
       const pass = (document.getElementById('a-login-pass')?.value || '').trim();
-      if (email !== state.adminEmail.toLowerCase()) { showToast('E-mail administrativo não autorizado.'); return; }
-      if (!pass) { showToast('Digite sua senha administrativa.'); return; }
+      if (!email || !pass) { showToast('Digite seu e-mail e senha administrativos.'); return; }
       if (!supabaseClient) { showToast('Supabase Auth indisponível no momento.'); return; }
 
       try {
-        const { error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
-        if (error) {
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password: pass });
+        if (error || !data?.user) {
           showToast('E-mail ou senha incorretos no Supabase Auth.');
           return;
         }
+        if (data.user.app_metadata?.role !== 'admin') {
+          await supabaseClient.auth.signOut();
+          showToast('Esta conta não tem permissão de Super Admin.');
+          return;
+        }
+        state.adminEmail = data.user.email || email;
       } catch (e) {
         showToast('Erro ao validar credenciais no Supabase Auth.');
         return;
@@ -7476,8 +7270,10 @@
       showToast('Acesso administrativo liberado!');
     }
 
-    function logoutAdminPanel() {
+    async function logoutAdminPanel() {
+      if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch (e) {} }
       state.adminAuthenticated = false;
+      state.adminEmail = '';
       safeStorage.remove('naporta_admin_session');
       persistLocalState();
       renderView();
@@ -7548,10 +7344,14 @@
       const city = (document.getElementById('adm-edit-city')?.value || '').trim();
       const image_url = (document.getElementById('adm-edit-img')?.value || '').trim();
 
+      const oldAdmStoreImg = s.image_url;
       if (name) s.name = name;
       if (subtitle) s.subtitle = subtitle;
       if (city) s.city = city;
       if (image_url) s.image_url = image_url;
+      if (image_url && oldAdmStoreImg && oldAdmStoreImg !== image_url) {
+        deleteSupabaseStorageImage(oldAdmStoreImg);
+      }
       const editWhats = (document.getElementById('adm-edit-whatsapp')?.value || '').trim();
       s.whatsapp = editWhats;
       const closingRaw = (document.getElementById('adm-edit-closing-day')?.value || '').trim();
@@ -8532,6 +8332,8 @@
     }
 
     function removeAdminPopupAd(adId) {
+      const adObj = (state.popupAdsConfig.ads || []).find(a => a.id === adId);
+      if (adObj?.imageUrl) deleteSupabaseStorageImage(adObj.imageUrl);
       state.popupAdsConfig.ads = (state.popupAdsConfig.ads || []).filter(a => a.id !== adId);
       persistLocalState();
       renderView();
