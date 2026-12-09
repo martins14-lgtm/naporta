@@ -3890,9 +3890,29 @@
     }
 
     async function confirmDeleteAccount() {
-      if (supabaseClient) {
-        try { await supabaseClient.rpc('delete_user_account'); } catch (e) {}
+      if (!supabaseClient) {
+        showToast('Conexão com o servidor indisponível. Tente novamente mais tarde.');
+        return;
+      }
+      try {
+        const sess = await ensureFreshAuthSession({ forceRefresh: true });
+        if (!sess?.access_token) {
+          showToast('Sua sessão expirou. Faça login novamente para excluir a conta.');
+          closeModal();
+          navigateCustomer('profile');
+          return;
+        }
+        const { error: rpcErr } = await supabaseClient.rpc('delete_user_account');
+        if (rpcErr) {
+          console.error('[NaPorta] delete_user_account:', rpcErr);
+          showToast('Não foi possível excluir sua conta agora: ' + (rpcErr.message || 'tente novamente.'));
+          return;
+        }
         try { await supabaseClient.auth.signOut(); } catch (e) {}
+      } catch (e) {
+        console.error('[NaPorta] delete_user_account exception:', e);
+        showToast('Erro de conexão ao excluir a conta. Tente novamente.');
+        return;
       }
       state.user = null;
       state.cart = [];
@@ -3901,7 +3921,7 @@
       persistLocalState();
       closeModal();
       navigateCustomer('home');
-      showToast('Conta e dados excluídos com sucesso.');
+      showToast('Conta e dados excluídos permanentemente.');
     }
 
     // =========================================================================
