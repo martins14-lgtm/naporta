@@ -300,6 +300,7 @@
     const STORAGE_BUCKET = 'naporta-media';
     const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery';
     const PRIVACY_POLICY_URL = 'https://appnaporta.com.br/privacidade.html';
+    const NAPORTA_PARTNER_INSTAGRAM = 'https://www.instagram.com/naportadelivery.ofc?hvrq=MmdtNmY0MTllMm5w';
 
     const INITIAL_URL_PARAMS = String(window.location.hash || '') + String(window.location.search || '');
     const IS_INITIAL_RECOVERY = INITIAL_URL_PARAMS.includes('type=recovery');
@@ -736,7 +737,7 @@
     }
 
     const PIX_KEY_TYPES = [
-      { id: 'telefone', label: 'Telefone (Celular)', placeholder: 'Ex: (64) 99973-2957' },
+      { id: 'telefone', label: 'Telefone (Celular)', placeholder: 'Ex: (64) 99999-9999' },
       { id: 'cpf', label: 'CPF', placeholder: 'Ex: 123.456.789-00' },
       { id: 'cnpj', label: 'CNPJ', placeholder: 'Ex: 12.345.678/0001-99' },
       { id: 'email', label: 'E-mail', placeholder: 'Ex: loja@exemplo.com.br' },
@@ -2743,8 +2744,8 @@
                 <button type="button" onclick="openCitySheet()" class="w-full py-3 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold shadow-md transition">
                   Ver cidades já atendidas
                 </button>
-                <button type="button" onclick="enterPartnerPanel()" class="w-full py-2.5 rounded-xl bg-surface text-graphite text-xs font-bold">
-                  Tem uma loja em ${esc(shortCity)}? Seja parceiro
+                <button type="button" onclick="openPartnerContactInstagram()" class="w-full py-2.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite border border-gray-200 text-xs font-extrabold transition">
+                  📸 Tem uma loja em ${esc(shortCity)}? Seja parceiro no Instagram
                 </button>
               </div>
             </div>
@@ -4454,6 +4455,10 @@
         return;
       }
       copyTextSafe(url, 'Link do WhatsApp da loja copiado!');
+    }
+
+    function openPartnerContactInstagram() {
+      window.open(NAPORTA_PARTNER_INSTAGRAM, '_blank', 'noopener,noreferrer');
     }
 
     function openCustomerSupportWhatsApp(storeId) {
