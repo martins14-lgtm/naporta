@@ -457,20 +457,7 @@
       stores: [],
       cart: [],
       orders: [],
-      notifications: [
-        {
-          id: 'n1',
-          title: 'Entrega Grátis na Di Napolitana',
-          body: 'Peça sua pizza napolitana hoje sem taxa de entrega.',
-          time: 'Agora'
-        },
-        {
-          id: 'n2',
-          title: 'Monte sua Marmitex de 50g em 50g',
-          body: 'Escolha exatamente o peso de cada ingrediente no Sabor do Cerrado.',
-          time: '15 min'
-        }
-      ],
+      notifications: [],
       deliveryInfo: {
         name: '',
         phone: '',
@@ -621,7 +608,13 @@
         if (store.is_open !== shouldBeOpen) {
           store.is_open = shouldBeOpen;
           changed = true;
-          if (supabaseClient && isUuid(store.id)) {
+          if (
+            supabaseClient &&
+            isUuid(store.id) &&
+            state.mode === 'merchant' &&
+            state.merchantAuthenticated &&
+            String(state.merchantStoreId) === String(store.id)
+          ) {
             supabaseClient.from('stores').update({ is_open: shouldBeOpen }).eq('id', store.id).then(() => {}).catch(() => {});
           }
         }
@@ -638,13 +631,15 @@
       state.orders.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
       const nowMs = Date.now();
       const thirtyFiveDaysMs = 35 * 24 * 60 * 60 * 1000;
+      const activeOrders = state.orders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
       const creditOrders = state.orders.filter(o =>
         (o.paymentMethod === 'credit' || String(o.paymentLabel || '').toLowerCase().includes('conta mensal')) &&
         (nowMs - new Date(o.createdAt || nowMs).getTime()) <= thirtyFiveDaysMs
       );
-      const recent = state.orders.slice(0, MAX_RECENT_ORDERS);
+      const keepLimit = (state.mode === 'merchant' || state.mode === 'admin') ? 60 : MAX_RECENT_ORDERS;
+      const recent = state.orders.slice(0, keepLimit);
       const mergedMap = new Map();
-      [...recent, ...creditOrders].forEach(o => mergedMap.set(o.id, o));
+      [...activeOrders, ...recent, ...creditOrders].forEach(o => mergedMap.set(o.id, o));
       state.orders = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
 
@@ -1345,6 +1340,19 @@
         if (!filePath) return;
         await supabaseClient.storage.from(STORAGE_BUCKET).remove([filePath]);
       } catch (e) {}
+    }
+
+    function getStoreAcceptedPayments(store) {
+      const raw = store?.credit_account?._acceptedPayments;
+      if (raw && typeof raw === 'object') {
+        return {
+          pix: raw.pix !== false,
+          creditCard: raw.creditCard !== false,
+          debitCard: raw.debitCard !== false,
+          cash: raw.cash !== false
+        };
+      }
+      return { pix: true, creditCard: true, debitCard: true, cash: true };
     }
 
     function getDefaultPaymentDiscount() {
@@ -2100,12 +2108,42 @@
             // Evita manter sessão fantasma sem token válido no Supabase Auth
             applyAuthUser(null);
           }
+          // Revalida sessão de Super Admin no servidor (não confia apenas no localStorage)
+          if (state.adminAuthenticated) {
+            const isRealAdmin = Boolean(activeSession?.user && activeSession.user.app_metadata?.role === 'admin');
+            if (!isRealAdmin) {
+              state.adminAuthenticated = false;
+              state.adminEmail = '';
+              safeStorage.remove('naporta_admin_session');
+            } else {
+              state.adminEmail = activeSession.user.email || state.adminEmail;
+            }
+          }
         } catch (e) {}
 
         await Promise.all([
           syncCategoriesFromSupabase(),
           syncStoresFromSupabase()
         ]);
+
+        // Revalida sessão de Parceiro contra o e-mail real autenticado no Supabase
+        if (state.merchantAuthenticated) {
+          try {
+            const mSess = await ensureFreshAuthSession();
+            const authEmail = String(mSess?.user?.email || '').trim().toLowerCase();
+            const linkedStore = state.stores.find(s => String(s.id) === String(state.merchantStoreId));
+            const partnerEmail = String(linkedStore?.partner_email || '').trim().toLowerCase();
+            if (!authEmail || !linkedStore || (partnerEmail && partnerEmail !== authEmail)) {
+              state.merchantAuthenticated = false;
+              state.merchantStoreId = null;
+              safeStorage.remove('naporta_merchant_session');
+            }
+          } catch (e) {
+            state.merchantAuthenticated = false;
+            state.merchantStoreId = null;
+            safeStorage.remove('naporta_merchant_session');
+          }
+        }
         syncStoresOpenBySchedule(true);
         applyStoreDeepLinkFromUrl();
         try { renderApp(); } catch (e) {}
@@ -2247,7 +2285,8 @@
               ? {
                   enabled: dbCredit.enabled !== undefined ? Boolean(dbCredit.enabled) : Boolean(fallbackCredit.enabled),
                   closingDay: dbCredit.closingDay !== undefined ? dbCredit.closingDay : (fallbackCredit.closingDay ?? null),
-                  _whatsapp: dbCredit._whatsapp ?? fallbackCredit._whatsapp ?? ''
+                  _whatsapp: dbCredit._whatsapp ?? fallbackCredit._whatsapp ?? '',
+                  _acceptedPayments: dbCredit._acceptedPayments ?? fallbackCredit._acceptedPayments ?? null
                 }
               : fallbackCredit;
             const resolvedWhatsapp = String(s.whatsapp || mergedCredit._whatsapp || prev?.whatsapp || '').trim();
@@ -2358,11 +2397,12 @@
       if (!supabaseClient) return;
       try {
         const sess = await ensureFreshAuthSession();
+        const fetchLimit = (state.mode === 'merchant' || state.mode === 'admin') ? 60 : 20;
         let query = supabaseClient
           .from('orders')
           .select('*')
           .order('created_at', { ascending: false })
-          .limit(20);
+          .limit(fetchLimit);
 
         if (state.mode === 'merchant' && state.merchantAuthenticated && isUuid(state.merchantStoreId)) {
           query = query.eq('store_id', state.merchantStoreId);
@@ -3846,6 +3886,9 @@
       if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch (e) {} }
       state.user = null;
       state.otpStep = 'email';
+      state.orders = [];
+      state.cart = [];
+      state.deliveryInfo = { name: '', phone: '', street: '', number: '', neighborhood: '', complement: '' };
       persistLocalState();
       renderApp();
       showToast('Você saiu da conta.');
@@ -4430,11 +4473,27 @@
       const isPickup = state.checkout.deliveryType === 'pickup';
       const hasWeighable = state.cart.some(i => i.productType === 'weighable');
       const isPixDelivery = store?.pix_mode === 'delivery' || hasWeighable;
+      const acceptedPay = getStoreAcceptedPayments(store);
       const pixKeyConfigured = hasValidStorePixKey(store);
-      const pixAvailable = isPixDelivery || pixKeyConfigured;
+      const pixAvailable = acceptedPay.pix && (isPixDelivery || pixKeyConfigured);
+      const cardCreditEnabled = acceptedPay.creditCard;
+      const cardDebitEnabled = acceptedPay.debitCard;
+      const cardAvailable = cardCreditEnabled || cardDebitEnabled;
+      const cashAvailable = acceptedPay.cash;
       const creditEnabled = Boolean(store?.credit_account?.enabled);
-      if (state.checkout.paymentMethod === 'pix' && !pixAvailable) state.checkout.paymentMethod = 'card';
-      if (state.checkout.paymentMethod === 'credit' && !creditEnabled) state.checkout.paymentMethod = pixAvailable ? 'pix' : 'card';
+
+      if (cardAvailable) {
+        if (state.checkout.cardType === 'Crédito' && !cardCreditEnabled) state.checkout.cardType = 'Débito';
+        if (state.checkout.cardType === 'Débito' && !cardDebitEnabled) state.checkout.cardType = 'Crédito';
+      }
+      const availableMethods = [];
+      if (pixAvailable) availableMethods.push('pix');
+      if (cardAvailable) availableMethods.push('card');
+      if (cashAvailable) availableMethods.push('cash');
+      if (creditEnabled) availableMethods.push('credit');
+      if (availableMethods.length > 0 && !availableMethods.includes(state.checkout.paymentMethod)) {
+        state.checkout.paymentMethod = availableMethods[0];
+      }
       const pm = state.checkout.paymentMethod;
       const storeForCalc = isPickup ? { ...store, delivery_fee: 0 } : store;
       const totals = calculateCartTotals(storeForCalc, state.cart, pm, state.checkout.cardType, state.checkout.appliedCoupon);
@@ -4505,7 +4564,7 @@
             <div class="space-y-2">
               <div class="text-[11px] font-black uppercase tracking-wider text-gray-500">Forma de Pagamento</div>
 
-              ${pixAvailable ? `
+              ${acceptedPay.pix ? (pixAvailable ? `
                 <button type="button" onclick="setCheckoutPayment('pix')" class="w-full p-3 rounded-2xl border-2 text-left flex items-center justify-between transition ${
                   pm === 'pix' ? 'border-brand bg-red-50/40' : 'border-gray-200 bg-white'
                 }">
@@ -4528,69 +4587,73 @@
                   </div>
                   <span class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-600 text-[10px] font-bold shrink-0">Indisponível</span>
                 </div>
-              `}
+              `) : ''}
 
-              <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'card' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
-                <button type="button" onclick="setCheckoutPayment('card')" class="w-full p-3 text-left flex items-center justify-between">
-                  <div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs font-extrabold text-graphite">Cartão (Crédito / Débito)</span>
-                      ${debitHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF no Débito</span>` : ''}
-                    </div>
-                    <div class="text-[10px] text-gray-500">Maquininha na entrega • Escolha crédito ou débito</div>
-                  </div>
-                  <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'card' ? 'border-brand' : 'border-gray-300'}">
-                    ${pm === 'card' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
-                  </span>
-                </button>
-
-                ${pm === 'card' ? `
-                  <div class="px-3 pb-3 pt-1 border-t border-brand/15 space-y-2.5 anim-fade">
-                    <div class="grid grid-cols-2 gap-2">
-                      ${['Crédito', 'Débito'].map(t => `
-                        <button type="button" onclick="setCardType('${t}')" class="py-2 rounded-xl text-xs font-extrabold border transition ${
-                          state.checkout.cardType === t ? 'bg-brand text-white border-brand' : 'bg-white text-graphite border-gray-200'
-                        }">${t}${t === 'Débito' && debitHasOff ? ` (-${pd.percent}%)` : ''}</button>
-                      `).join('')}
-                    </div>
+              ${cardAvailable ? `
+                <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'card' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
+                  <button type="button" onclick="setCheckoutPayment('card')" class="w-full p-3 text-left flex items-center justify-between">
                     <div>
-                      <div class="text-[10px] font-bold text-gray-500 mb-1">Bandeira</div>
-                      <div class="flex flex-wrap gap-1.5">
-                        ${brands.map(b => `
-                          <button type="button" onclick="setCardBrand('${b}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
-                            state.checkout.cardBrand === b ? 'bg-graphite text-white border-graphite' : 'bg-white text-graphite border-gray-200'
-                          }">${b}</button>
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-extrabold text-graphite">Cartão (${cardCreditEnabled && cardDebitEnabled ? 'Crédito / Débito' : (cardCreditEnabled ? 'Crédito' : 'Débito')})</span>
+                        ${cardDebitEnabled && debitHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF no Débito</span>` : ''}
+                      </div>
+                      <div class="text-[10px] text-gray-500">Maquininha na entrega</div>
+                    </div>
+                    <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'card' ? 'border-brand' : 'border-gray-300'}">
+                      ${pm === 'card' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
+                    </span>
+                  </button>
+
+                  ${pm === 'card' ? `
+                    <div class="px-3 pb-3 pt-1 border-t border-brand/15 space-y-2.5 anim-fade">
+                      <div class="grid ${cardCreditEnabled && cardDebitEnabled ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+                        ${['Crédito', 'Débito'].filter(t => (t === 'Crédito' ? cardCreditEnabled : cardDebitEnabled)).map(t => `
+                          <button type="button" onclick="setCardType('${t}')" class="py-2 rounded-xl text-xs font-extrabold border transition ${
+                            state.checkout.cardType === t ? 'bg-brand text-white border-brand' : 'bg-white text-graphite border-gray-200'
+                          }">${t}${t === 'Débito' && debitHasOff ? ` (-${pd.percent}%)` : ''}</button>
                         `).join('')}
                       </div>
+                      <div>
+                        <div class="text-[10px] font-bold text-gray-500 mb-1">Bandeira</div>
+                        <div class="flex flex-wrap gap-1.5">
+                          ${brands.map(b => `
+                            <button type="button" onclick="setCardBrand('${b}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              state.checkout.cardBrand === b ? 'bg-graphite text-white border-graphite' : 'bg-white text-graphite border-gray-200'
+                            }">${b}</button>
+                          `).join('')}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ` : ''}
-              </div>
+                  ` : ''}
+                </div>
+              ` : ''}
 
-              <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'cash' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
-                <button type="button" onclick="setCheckoutPayment('cash')" class="w-full p-3 text-left flex items-center justify-between">
-                  <div>
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs font-extrabold text-graphite">Dinheiro na entrega</span>
-                      ${cashHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF</span>` : ''}
+              ${cashAvailable ? `
+                <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'cash' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
+                  <button type="button" onclick="setCheckoutPayment('cash')" class="w-full p-3 text-left flex items-center justify-between">
+                    <div>
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-extrabold text-graphite">Dinheiro na entrega</span>
+                        ${cashHasOff ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">${pd.percent}% OFF</span>` : ''}
+                      </div>
+                      <div class="text-[10px] text-gray-500">Obrigatório informar troco ou marcar sem troco</div>
                     </div>
-                    <div class="text-[10px] text-gray-500">Obrigatório informar troco ou marcar sem troco</div>
-                  </div>
-                  <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'cash' ? 'border-brand' : 'border-gray-300'}">
-                    ${pm === 'cash' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
-                  </span>
-                </button>
+                    <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${pm === 'cash' ? 'border-brand' : 'border-gray-300'}">
+                      ${pm === 'cash' ? '<span class="w-2 h-2 rounded-full bg-brand"></span>' : ''}
+                    </span>
+                  </button>
 
-                ${pm === 'cash' ? `
-                  <div class="px-3 pb-3 pt-1 border-t border-brand/15 space-y-2 anim-fade">
-                    <input id="chk-change" type="text" ${state.checkout.noChange ? 'disabled' : 'required'} value="${esc(state.checkout.changeFor)}" placeholder="Troco para quanto? * (ex: R$ 100,00)" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs disabled:opacity-50 focus:outline-none focus:border-brand" />
-                    <label class="flex items-center gap-2 text-xs font-semibold text-graphite cursor-pointer">
-                      <input type="checkbox" ${state.checkout.noChange ? 'checked' : ''} onchange="toggleNoChange(this.checked)" class="w-4 h-4 accent-brand rounded" />
-                      <span>Não preciso de troco</span>
-                    </label>
-                  </div>
-                ` : ''}
-              </div>
+                  ${pm === 'cash' ? `
+                    <div class="px-3 pb-3 pt-1 border-t border-brand/15 space-y-2 anim-fade">
+                      <input id="chk-change" type="text" ${state.checkout.noChange ? 'disabled' : 'required'} value="${esc(state.checkout.changeFor)}" placeholder="Troco para quanto? * (ex: R$ 100,00)" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs disabled:opacity-50 focus:outline-none focus:border-brand" />
+                      <label class="flex items-center gap-2 text-xs font-semibold text-graphite cursor-pointer">
+                        <input type="checkbox" ${state.checkout.noChange ? 'checked' : ''} onchange="toggleNoChange(this.checked)" class="w-4 h-4 accent-brand rounded" />
+                        <span>Não preciso de troco</span>
+                      </label>
+                    </div>
+                  ` : ''}
+                </div>
+              ` : ''}
 
               ${creditEnabled ? `
                 <div class="rounded-2xl border-2 transition overflow-hidden ${pm === 'credit' ? 'border-brand bg-red-50/30' : 'border-gray-200 bg-white'}">
@@ -4663,6 +4726,23 @@
     async function submitFinalOrder(ev) {
       ev.preventDefault();
       if (state.isSubmittingOrder) return;
+
+      const submitBtn = ev.target?.querySelector('button[type="submit"]');
+      const origSubmitText = submitBtn ? submitBtn.textContent : '';
+      state.isSubmittingOrder = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Enviando pedido...';
+      }
+      const releaseOrderLock = () => {
+        state.isSubmittingOrder = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origSubmitText || 'Confirmar Pedido';
+        }
+      };
+
+      try {
       saveCheckoutDraftInputs();
 
       if (state.checkout.paymentMethod === 'cash') {
@@ -4705,23 +4785,6 @@
       const store = state.stores.find(s => s.id === state.cart[0].storeId);
       if (!store) { showToast('Estabelecimento não encontrado.'); return; }
       if (!supabaseClient || !isUuid(store.id)) { showToast('Loja não sincronizada com o banco. Atualize o aplicativo.'); return; }
-
-      const submitBtn = ev.target?.querySelector('button[type="submit"]');
-      const origSubmitText = submitBtn ? submitBtn.textContent : '';
-      state.isSubmittingOrder = true;
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Enviando pedido...';
-      }
-      const releaseOrderLock = () => {
-        state.isSubmittingOrder = false;
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = origSubmitText || 'Confirmar Pedido';
-        }
-      };
-
-      try {
       if (supabaseClient && isUuid(store.id)) {
         try {
           const { data: liveStore } = await supabaseClient
@@ -4936,6 +4999,18 @@
       });
 
       const finalCode = isUuid(createdId) ? `NP-${String(createdId).slice(0, 4).toUpperCase()}` : code;
+      if (state.checkout.paymentMethod === 'pix' && !isPixDelivery && hasValidStorePixKey(store)) {
+        const pixCheckFinal = validateAndFormatPixKey(store.pix_key, store.pix_key_type || 'email');
+        if (pixCheckFinal.valid) {
+          const serverPix = generatePixPayload(pixCheckFinal.formatted, store.pix_name || store.name, state.city, finalServerTotal, finalCode);
+          if (serverPix && serverPix !== pixCode) {
+            pixCode = serverPix;
+            if (supabaseClient && isUuid(createdId)) {
+              supabaseClient.from('orders').update({ pix_code: pixCode }).eq('id', createdId).then(() => {}).catch(() => {});
+            }
+          }
+        }
+      }
 
       const newOrder = {
         id: createdId,
@@ -5599,7 +5674,10 @@
           </div>
         `;
       }
-      const storeOrders = state.orders.filter(o => o.storeId === store.id).slice(0, MAX_RECENT_ORDERS);
+      const allStoreOrders = state.orders.filter(o => o.storeId === store.id);
+      const activeStoreOrders = allStoreOrders.filter(o => o.status !== 'completed' && o.status !== 'cancelled');
+      const closedStoreOrders = allStoreOrders.filter(o => o.status === 'completed' || o.status === 'cancelled').slice(0, 20);
+      const storeOrders = [...activeStoreOrders, ...closedStoreOrders];
       const lowStockProducts = (store.products || []).filter(p => !p.is_marmitex && (p.stock ?? 12) <= (p.minStock ?? 3));
 
       let content = '';
@@ -5892,6 +5970,7 @@
           </form>
         `;
       } else if (state.merchantTab === 'pix') {
+        const acceptedPay = getStoreAcceptedPayments(store);
         const currentType = normalizePixKeyType(store.pix_key_type, store.pix_key);
         const typeObj = PIX_KEY_TYPES.find(t => t.id === currentType) || PIX_KEY_TYPES[0];
         const previewCheck = validateAndFormatPixKey(store.pix_key, currentType);
@@ -5900,6 +5979,31 @@
           : '';
 
         content = `
+          <form onsubmit="saveMerchantAcceptedPayments(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-black text-graphite">Formas de Pagamento Aceitas na Loja</div>
+              <p class="text-[11px] text-gray-500 mt-0.5">Marque apenas o que sua loja aceita. O cliente paga direto para você (taxa zero no NaPorta).</p>
+            </div>
+            <label class="flex items-center justify-between gap-2 bg-surface rounded-xl px-3 py-2 cursor-pointer">
+              <span class="text-xs font-bold text-graphite">Pix (direto / maquininha)</span>
+              <input id="m-pay-pix" type="checkbox" ${acceptedPay.pix ? 'checked' : ''} class="w-4 h-4 accent-brand" />
+            </label>
+            <label class="flex items-center justify-between gap-2 bg-surface rounded-xl px-3 py-2 cursor-pointer">
+              <span class="text-xs font-bold text-graphite">Cartão de Crédito na entrega</span>
+              <input id="m-pay-credit" type="checkbox" ${acceptedPay.creditCard ? 'checked' : ''} class="w-4 h-4 accent-brand" />
+            </label>
+            <label class="flex items-center justify-between gap-2 bg-surface rounded-xl px-3 py-2 cursor-pointer">
+              <span class="text-xs font-bold text-graphite">Cartão de Débito na entrega</span>
+              <input id="m-pay-debit" type="checkbox" ${acceptedPay.debitCard ? 'checked' : ''} class="w-4 h-4 accent-brand" />
+            </label>
+            <label class="flex items-center justify-between gap-2 bg-surface rounded-xl px-3 py-2 cursor-pointer">
+              <span class="text-xs font-bold text-graphite">Dinheiro na entrega</span>
+              <input id="m-pay-cash" type="checkbox" ${acceptedPay.cash ? 'checked' : ''} class="w-4 h-4 accent-brand" />
+            </label>
+            <div class="text-[10px] text-gray-500">Para ativar ou desativar <strong>Conta Mensal (Caderneta)</strong>, use a aba <strong>Caderneta</strong>.</div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-graphite hover:bg-gray-900 text-white text-xs font-extrabold transition">Salvar Formas de Pagamento</button>
+          </form>
+
           <form onsubmit="saveMerchantPix(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3">
             <div class="text-xs font-black text-graphite">Chave Pix Própria (Padrão Banco Central)</div>
             <div>
@@ -6304,7 +6408,7 @@
               { id: 'addons', label: 'Adicionais' },
               { id: 'freight', label: 'Frete / Retirada' },
               { id: 'promos', label: 'Cupons / Descontos' },
-              { id: 'pix', label: 'Pix' },
+              { id: 'pix', label: 'Pagamentos / Pix' },
               { id: 'hours', label: 'Horário' },
               { id: 'stories', label: 'Stories' },
               { id: 'appearance', label: 'Capa / Loja' }
@@ -7220,6 +7324,42 @@
       }
       renderView();
       showToast(`${prod.name}: ${prod.available ? 'Ativo no cardápio' : 'Pausado'}.`);
+    }
+
+    async function saveMerchantAcceptedPayments(ev, storeId) {
+      ev.preventDefault();
+      const store = state.stores.find(s => s.id === storeId);
+      if (!store) return;
+
+      const accepted = {
+        pix: Boolean(document.getElementById('m-pay-pix')?.checked),
+        creditCard: Boolean(document.getElementById('m-pay-credit')?.checked),
+        debitCard: Boolean(document.getElementById('m-pay-debit')?.checked),
+        cash: Boolean(document.getElementById('m-pay-cash')?.checked)
+      };
+
+      if (!accepted.pix && !accepted.creditCard && !accepted.debitCard && !accepted.cash && !store.credit_account?.enabled) {
+        showToast('Selecione pelo menos 1 forma de pagamento.');
+        return;
+      }
+
+      store.credit_account = {
+        ...(store.credit_account || { enabled: false, closingDay: null }),
+        _acceptedPayments: accepted
+      };
+      state._savedCreditMap = state._savedCreditMap || {};
+      state._savedCreditMap[store.id] = { ...store.credit_account };
+      try { safeStorage.set('naporta_credit_map', JSON.stringify(state._savedCreditMap)); } catch (e) {}
+      persistLocalState();
+
+      if (supabaseClient && isUuid(store.id)) {
+        try {
+          await ensureFreshAuthSession();
+          await supabaseClient.from('stores').update({ credit_account: store.credit_account }).eq('id', store.id);
+        } catch (e) {}
+      }
+      renderView();
+      showToast('Formas de pagamento salvas!');
     }
 
     async function saveMerchantPix(ev, storeId) {
