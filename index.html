@@ -3811,6 +3811,11 @@
                           </button>
                         </div>
                       </div>
+                      ${o.status === 'completed' ? `
+                        <button type="button" onclick="openCustomerOrderHelpWhatsApp('${esc(o.id)}')" class="w-full py-1.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold border border-emerald-200/80 transition">
+                          💬 Pedido não chegou / Ajuda no WhatsApp
+                        </button>
+                      ` : ''}
                     ` : `
                       <div class="flex gap-2 flex-wrap">
                         <button type="button" onclick="openChatModal('${o.id}', 'customer')" class="flex-1 py-2 rounded-xl bg-brand hover:bg-brandDark text-white text-xs font-extrabold transition">
@@ -3820,6 +3825,9 @@
                           Ligar por Voz
                         </button>
                       </div>
+                      <button type="button" onclick="openCustomerOrderHelpWhatsApp('${esc(o.id)}')" class="w-full py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-extrabold border border-emerald-200 transition">
+                        💬 Pedido não chegou / Ajuda no WhatsApp
+                      </button>
                     `}
                   </div>
                 `;
@@ -4464,6 +4472,19 @@
     function openCustomerSupportWhatsApp(storeId) {
       const store = state.stores.find(s => String(s.id) === String(storeId)) || null;
       const url = getStoreWhatsAppUrl(store, `Olá! Preciso de suporte no pedido da loja ${store?.name || 'NaPorta'}.`);
+      if (!url) {
+        showToast('Esta loja ainda não cadastrou WhatsApp. Use o chat do pedido.');
+        return;
+      }
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function openCustomerOrderHelpWhatsApp(orderId) {
+      const o = state.orders.find(x => String(x.id) === String(orderId));
+      if (!o) return;
+      const store = state.stores.find(s => String(s.id) === String(o.storeId)) || null;
+      const msg = `Olá! Preciso de ajuda com o pedido ${o.code} na ${o.storeName}.`;
+      const url = getStoreWhatsAppUrl(store, msg);
       if (!url) {
         showToast('Esta loja ainda não cadastrou WhatsApp. Use o chat do pedido.');
         return;
