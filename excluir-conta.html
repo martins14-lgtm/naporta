@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#EA1D2C" />
+  <title>Excluir Conta e Dados • NaPorta</title>
+  <meta name="description" content="Solicite a exclusão da sua conta e dos seus dados pessoais no aplicativo NaPorta." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #F5F5F7;
+      color: #1F2937;
+      line-height: 1.55;
+      padding: 24px 16px 48px;
+    }
+    .wrap {
+      max-width: 640px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: 0 10px 28px rgba(17, 24, 39, 0.06);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      background: #EA1D2C;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: #6B7280;
+    }
+    h2 {
+      font-size: 15px;
+      font-weight: 800;
+      margin: 22px 0 8px;
+      color: #111827;
+    }
+    p, li {
+      font-size: 14px;
+      color: #374151;
+    }
+    ul, ol {
+      padding-left: 20px;
+      margin: 8px 0;
+    }
+    li { margin-bottom: 6px; }
+    .box {
+      background: #F9FAFB;
+      border: 1px solid #E5E7EB;
+      border-radius: 16px;
+      padding: 16px;
+      margin-top: 12px;
+    }
+    .field {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid #D1D5DB;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 14px;
+      margin-top: 6px;
+      margin-bottom: 12px;
+      background: #FFFFFF;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #4B5563;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 13px 16px;
+      border: 0;
+      border-radius: 14px;
+      background: #EA1D2C;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:hover { background: #C81422; }
+    .btn-sec {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      padding: 11px 14px;
+      margin-top: 8px;
+      border: 1px solid #D1D5DB;
+      border-radius: 12px;
+      background: #FFFFFF;
+      color: #1F2937;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .footer {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid #E5E7EB;
+      font-size: 12px;
+      color: #6B7280;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+    }
+    .footer a { color: #EA1D2C; font-weight: 700; text-decoration: none; }
+    .msg {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #ECFDF5;
+      color: #065F46;
+      font-size: 13px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+          <path d="M18 50V26a14 14 0 0 1 28 0v24" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="13" y1="50" x2="51" y2="50" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+          <circle cx="39" cy="35" r="3.6" fill="#FFFFFF"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Exclusão de Conta e Dados • NaPorta</h1>
+        <p class="sub">appnaporta.com.br • Atendimento ao titular de dados (LGPD)</p>
+      </div>
+    </div>
+
+    <p>
+      Você pode excluir permanentemente sua conta do aplicativo <strong>NaPorta</strong> e os dados pessoais associados diretamente pelo aplicativo ou solicitando por esta página, caso já tenha desinstalado o app.
+    </p>
+
+    <h2>1. Exclusão imediata pelo aplicativo (recomendado)</h2>
+    <div class="box">
+      <ol>
+        <li>Abra o aplicativo <strong>NaPorta</strong> (ou acesse <a href="https://appnaporta.com.br" style="color:#EA1D2C;font-weight:700;">appnaporta.com.br</a>) e entre na sua conta.</li>
+        <li>Toque na aba <strong>Perfil</strong> no menu inferior.</li>
+        <li>Toque em <strong>Excluir minha conta e dados</strong>.</li>
+        <li>Toque em <strong>Confirmar exclusão</strong> para apagar sua conta imediatamente.</li>
+      </ol>
+    </div>
+
+    <h2>2. Solicitar exclusão fora do aplicativo</h2>
+    <div class="box">
+      <form onsubmit="openDeleteEmail(event)">
+        <label for="user-email">E-mail cadastrado no NaPorta</label>
+        <input id="user-email" class="field" type="email" required placeholder="seuemail@exemplo.com" />
+
+        <label for="user-note">Observação (opcional)</label>
+        <input id="user-note" class="field" type="text" placeholder="Ex: Solicito exclusão definitiva da minha conta" />
+
+        <button type="submit" class="btn">Solicitar exclusão por e-mail</button>
+        <button type="button" class="btn-sec" onclick="copySupportEmail()">Copiar e-mail de suporte: miguelmoreiramartins14@gmail.com</button>
+        <div id="copy-msg" class="msg">E-mail de suporte copiado!</div>
+      </form>
+    </div>
+
+    <h2>3. Quais dados são excluídos e prazo</h2>
+    <ul>
+      <li><strong>Dados excluídos permanentemente:</strong> conta de autenticação (login por e-mail ou Google), nome, endereço de e-mail, número de telefone, endereços de entrega salvos e preferências locais do aplicativo.</li>
+      <li><strong>Dados que podem ser mantidos temporariamente:</strong> registros básicos de pedidos já concluídos com estabelecimentos parceiros podem ser mantidos apenas de forma restrita quando necessários para cumprimento de obrigação legal, fiscal ou prevenção a fraudes, pelo prazo exigido em lei.</li>
+      <li><strong>Prazo de atendimento:</strong> exclusões feitas dentro do app são processadas imediatamente; solicitações enviadas por e-mail são concluídas em até <strong>7 dias úteis</strong> após confirmação de titularidade.</li>
+    </ul>
+
+    <div class="footer">
+      <span>Suporte: <strong>miguelmoreiramartins14@gmail.com</strong></span>
+      <div>
+        <a href="https://appnaporta.com.br/privacidade.html">Política de Privacidade</a>
+        &nbsp;•&nbsp;
+        <a href="https://appnaporta.com.br/">Voltar ao NaPorta</a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function openDeleteEmail(ev) {
+      ev.preventDefault();
+      var email = (document.getElementById('user-email').value || '').trim();
+      var note = (document.getElementById('user-note').value || '').trim();
+      var subject = encodeURIComponent('Solicitação de Exclusão de Conta - NaPorta');
+      var body = encodeURIComponent(
+        'Olá, equipe NaPorta.\n\n' +
+        'Solicito a exclusão permanente da minha conta e dos meus dados pessoais associados ao aplicativo NaPorta.\n\n' +
+        'E-mail da conta: ' + email + '\n' +
+        (note ? 'Observação: ' + note + '\n' : '') +
+        '\nAguardo a confirmação.'
+      );
+      window.location.href = 'mailto:miguelmoreiramartins14@gmail.com?subject=' + subject + '&body=' + body;
+    }
+
+    function copySupportEmail() {
+      var addr = 'miguelmoreiramartins14@gmail.com';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(addr).catch(function() {});
+      }
+      var el = document.getElementById('copy-msg');
+      if (el) {
+        el.style.display = 'block';
+        setTimeout(function() { el.style.display = 'none'; }, 3000);
+      }
+    }
+  </script>
+</body>
+</html>
