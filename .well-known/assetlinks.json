@@ -2,7 +2,7 @@
       "relation": ["delegate_permission/common.handle_all_urls"],
       "target": {
         "namespace": "android_app",
-        "package_name": "br.com.appnaporta.twa",
+        "package_name": "com.naporta.delivery",
         "sha256_cert_fingerprints": ["5C:43:F4:CE:1C:7D:0F:E1:63:02:BB:DC:9E:AE:23:F7:67:30:FA:21:2C:B2:B6:0B:85:5E:68:83:48:6A:65:F7"]
       }
     }]
