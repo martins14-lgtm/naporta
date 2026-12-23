@@ -1,8 +1,12 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "com.naporta.delivery",
-        "sha256_cert_fingerprints": ["5C:43:F4:CE:1C:7D:0F:E1:63:02:BB:DC:9E:AE:23:F7:67:30:FA:21:2C:B2:B6:0B:85:5E:68:83:48:6A:65:F7"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.naporta.delivery",
+      "sha256_cert_fingerprints": [
+        "C2:7F:D9:46:2A:EE:E0:59:AF:5A:9F:D1:9B:AC:91:06:B2:57:C3:9A:91:E6:EB:55:3F:17:DF:74:3F:AD:F7:C6"
+      ]
+    }
+  }
+]
