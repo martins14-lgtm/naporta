@@ -530,6 +530,11 @@
       return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || ''));
     }
 
+    function isIOS() {
+      const ua = navigator.userAgent || '';
+      return /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
     function normalizeCityKey(c) {
       return String(c || '')
         .normalize('NFD')
@@ -1557,6 +1562,7 @@
     }
 
     function shouldShowPlayStorePrompt() {
+      if (isIOS()) return false;
       if (safeStorage.get('naporta_playstore_prompt_shown') === '1') return false;
       return state.orders.some(o => o.status === 'completed');
     }
@@ -2015,6 +2021,7 @@
 
       if (supabaseClient && isUuid(store.id)) {
         try {
+          await ensureFreshAuthSession();
           await supabaseClient.from('stores').update({ story: null }).eq('id', store.id);
         } catch (e) {}
       }
@@ -2092,7 +2099,7 @@
             }
             if (session?.user) {
               applyAuthUser(session.user);
-              if (event === 'SIGNED_IN' && session.user.app_metadata?.provider === 'google' && state.mode === 'customer') {
+              if (event === 'SIGNED_IN' && (session.user.app_metadata?.provider === 'google' || session.user.app_metadata?.provider === 'apple') && state.mode === 'customer') {
                 renderViewIfNotEditing();
               }
               if (state.passwordRecoveryActive) {
@@ -3421,6 +3428,15 @@
               <span>Continuar com Google</span>
             </button>
 
+            ${isIOS() ? `
+              <button type="button" onclick="signInWithApple()" class="w-full py-2.5 px-4 rounded-xl bg-black hover:bg-gray-900 active:scale-[0.99] text-white text-xs font-extrabold flex items-center justify-center gap-2.5 shadow-2xs transition">
+                <svg class="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+                </svg>
+                <span>Continuar com a Apple</span>
+              </button>
+            ` : ''}
+
             <div class="flex items-center gap-3">
               <div class="h-px flex-1 bg-gray-200"></div>
               <span class="text-[11px] font-medium text-gray-400">ou use seu e-mail</span>
@@ -3503,6 +3519,30 @@
       } catch (e) {
         console.error('Login Google:', e);
         showToast('Erro no login Google: ' + (e?.message || 'Falha desconhecida'));
+      }
+    }
+
+    async function signInWithApple() {
+      if (!supabaseClient) {
+        showToast('Conexão com o servidor indisponível no momento.');
+        return;
+      }
+      try {
+        if (!['https:', 'http:'].includes(window.location.protocol)) {
+          showToast('Abra o NaPorta pelo endereço publicado para entrar com a Apple.');
+          return;
+        }
+        const redirectTo = window.location.origin + window.location.pathname;
+        const { data, error } = await supabaseClient.auth.signInWithOAuth({
+          provider: 'apple',
+          options: { redirectTo, skipBrowserRedirect: true }
+        });
+        if (error) throw error;
+        if (!data?.url) throw new Error('O Supabase não retornou a URL de autenticação da Apple.');
+        window.location.assign(data.url);
+      } catch (e) {
+        console.error('Login Apple:', e);
+        showToast('Erro no login Apple: ' + (e?.message || 'Falha desconhecida'));
       }
     }
 
@@ -3864,10 +3904,12 @@
               <span class="text-xs font-bold text-graphite">Alterar cidade</span>
               <span class="text-[11px] font-bold text-brand">${esc(state.city)}</span>
             </button>
-            <button type="button" onclick="openPlayStoreRating()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
-              <span class="text-xs font-bold text-graphite">★ Avaliar o NaPorta na Play Store</span>
-              <span class="text-xs text-brand font-bold">›</span>
-            </button>
+            ${!isIOS() ? `
+              <button type="button" onclick="openPlayStoreRating()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
+                <span class="text-xs font-bold text-graphite">★ Avaliar o NaPorta na Play Store</span>
+                <span class="text-xs text-brand font-bold">›</span>
+              </button>
+            ` : ''}
             <button type="button" onclick="openPrivacyPolicyModal()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-graphite">Termos de Uso e Privacidade</span>
               <span class="text-xs text-gray-500">›</span>
@@ -3934,7 +3976,7 @@
       openModal(`
         <div class="w-full max-w-[380px] bg-white rounded-3xl p-5 shadow-2xl space-y-3.5 anim-sheet">
           <h3 class="text-base font-black text-graphite">Excluir minha conta e dados?</h3>
-          <p class="text-xs text-gray-500 leading-relaxed">Todos os seus dados locais, endereços salvos e cadastro no servidor serão apagados permanentemente conforme as políticas da Google Play.</p>
+          <p class="text-xs text-gray-500 leading-relaxed">Todos os seus dados locais, endereços salvos e cadastro no servidor serão apagados permanentemente conforme a LGPD e as políticas das lojas de aplicativos.</p>
           <div class="flex gap-2 pt-1">
             <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-surface text-graphite text-xs font-bold">Cancelar</button>
             <button type="button" onclick="confirmDeleteAccount()" class="flex-1 py-2.5 rounded-xl bg-brand text-white text-xs font-extrabold">Confirmar exclusão</button>
@@ -4438,13 +4480,7 @@
 
     function getStoreWhatsAppDigits(store) {
       if (!store) return '';
-      const fromField = normalizeWhatsAppDigits(store.whatsapp || store.credit_account?._whatsapp || '');
-      if (fromField) return fromField;
-      const pixRaw = String(store.pix_key || '').trim();
-      if (/^\+?\d{10,13}$/.test(pixRaw)) {
-        return normalizeWhatsAppDigits(pixRaw);
-      }
-      return '';
+      return normalizeWhatsAppDigits(store.whatsapp || store.credit_account?._whatsapp || '');
     }
 
     function getStoreWhatsAppUrl(store, customText = '') {
@@ -7577,7 +7613,7 @@
             </div>
             <input id="adm-st-name" required placeholder="Nome da loja (ex: Açaí do Cerrado)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             <input id="adm-st-email" type="email" required placeholder="E-mail exclusivo do parceiro (ex: acai@naporta.com.br)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
-            <input id="adm-st-city" required value="${esc(state.city)}" placeholder="Cidade da loja (ex: Piranhas - GO)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+            ${renderAdminCityField('adm-st-city', 'adm-st-city-custom', state.city)}
             <div class="grid grid-cols-2 gap-2">
               <select id="adm-st-cat" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
                 ${selectableCategories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
@@ -7704,11 +7740,38 @@
       showToast(`Categoria "${catName}" removida.`);
     }
 
+    function renderAdminCityField(selectId, customId, currentCity) {
+      const baseCities = Array.from(new Set([
+        ...GOIAS_CITIES.map(c => c.name),
+        ...state.stores.map(s => (s.city || '').trim()).filter(Boolean)
+      ]));
+      const cur = (currentCity || state.city || 'Piranhas - GO').trim();
+      const inList = baseCities.some(c => normalizeCityKey(c) === normalizeCityKey(cur));
+      const matchedVal = inList ? baseCities.find(c => normalizeCityKey(c) === normalizeCityKey(cur)) : '__other__';
+      return `
+        <div class="space-y-1.5">
+          <select id="${selectId}" onchange="document.getElementById('${customId}').classList.toggle('hidden', this.value !== '__other__')" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:bg-white focus:border-brand">
+            ${baseCities.map(c => `<option value="${esc(c)}" ${matchedVal === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+            <option value="__other__" ${matchedVal === '__other__' ? 'selected' : ''}>Outra cidade (digitar)...</option>
+          </select>
+          <input id="${customId}" type="text" value="${matchedVal === '__other__' ? esc(cur) : ''}" placeholder="Digite a cidade (ex: Goiânia - GO)" class="${matchedVal === '__other__' ? '' : 'hidden'} w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+        </div>
+      `;
+    }
+
+    function readAdminCityField(selectId, customId) {
+      const sel = document.getElementById(selectId)?.value || '';
+      if (sel === '__other__') {
+        return (document.getElementById(customId)?.value || '').trim() || state.city;
+      }
+      return sel.trim() || state.city;
+    }
+
     async function addAdminStore(ev) {
       ev.preventDefault();
       const name = (document.getElementById('adm-st-name')?.value || '').trim();
       const partner_email = (document.getElementById('adm-st-email')?.value || '').trim().toLowerCase();
-      const city = (document.getElementById('adm-st-city')?.value || '').trim() || state.city;
+      const city = readAdminCityField('adm-st-city', 'adm-st-city-custom');
       const category = document.getElementById('adm-st-cat')?.value || 'Restaurantes';
       const rawFee = parseFloat(String(document.getElementById('adm-st-fee')?.value || '0').replace(',', '.'));
       const delivery_fee = Number.isFinite(rawFee) && rawFee >= 0 ? Number(rawFee.toFixed(2)) : 0;
@@ -7878,7 +7941,7 @@
             </div>
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">Cidade</label>
-              <input id="adm-edit-city" required value="${esc(s.city || state.city)}" class="w-full px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+              ${renderAdminCityField('adm-edit-city', 'adm-edit-city-custom', s.city || state.city)}
             </div>
             <div>
               <label class="block text-[10px] font-bold text-gray-500 mb-1">WhatsApp da loja (com DDD)</label>
@@ -7904,7 +7967,7 @@
 
       const name = (document.getElementById('adm-edit-name')?.value || '').trim();
       const subtitle = (document.getElementById('adm-edit-sub')?.value || '').trim();
-      const city = (document.getElementById('adm-edit-city')?.value || '').trim();
+      const city = readAdminCityField('adm-edit-city', 'adm-edit-city-custom');
       const image_url = (document.getElementById('adm-edit-img')?.value || '').trim();
 
       const oldAdmStoreImg = s.image_url;
@@ -8616,9 +8679,9 @@
       const inputDayEl = document.getElementById('cr-closing-day');
       const closingDay = existingDay || (inputDayEl ? Math.max(1, Math.min(28, parseInt(inputDayEl.value, 10) || 15)) : 15);
 
-      store.credit_account = { enabled, closingDay };
+      store.credit_account = { ...(store.credit_account || {}), enabled, closingDay };
       state._savedCreditMap = state._savedCreditMap || {};
-      state._savedCreditMap[store.id] = { enabled, closingDay };
+      state._savedCreditMap[store.id] = { ...store.credit_account };
       try { safeStorage.set('naporta_credit_map', JSON.stringify(state._savedCreditMap)); } catch (e) {}
       persistLocalState();
       if (supabaseClient && isUuid(store.id)) {
@@ -9006,4 +9069,3 @@
   </script>
 </body>
 </html>
-
