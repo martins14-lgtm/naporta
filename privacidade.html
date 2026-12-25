@@ -3,104 +3,150 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Política de Privacidade — NaPorta</title>
-  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#D9383A" />
+  <title>Política de Privacidade • Compra Aí</title>
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
-    :root {
-      --brand: #EA1D2C;
-      --text: #1f2937;
-      --muted: #6b7280;
-      --bg: #f9fafb;
-      --card: #ffffff;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.65;
-      padding: 24px 16px;
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #F7F8FA;
+      color: #1F2937;
+      line-height: 1.6;
     }
-    .container {
-      max-width: 760px;
-      margin: 0 auto;
-      background: var(--card);
-      border-radius: 16px;
-      padding: 28px 24px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    header {
+      background: #D9383A;
+      color: #FFFFFF;
+      padding: 20px 16px;
+      text-align: center;
     }
-    .header {
-      border-bottom: 1px solid #e5e7eb;
-      padding-bottom: 16px;
-      margin-bottom: 24px;
-    }
-    .badge {
-      display: inline-block;
-      background: #fee2e2;
-      color: var(--brand);
-      font-weight: 700;
-      font-size: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
+    header img {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #FFFFFF;
+      object-fit: cover;
       margin-bottom: 8px;
     }
-    h1 { font-size: 24px; color: #111827; margin-bottom: 6px; }
-    .updated { font-size: 13px; color: var(--muted); }
-    h2 { font-size: 17px; color: #111827; margin: 22px 0 8px; }
-    p, li { font-size: 15px; color: #374151; margin-bottom: 10px; }
-    ul { padding-left: 20px; margin-bottom: 12px; }
-    a { color: var(--brand); text-decoration: none; font-weight: 600; }
-    .back-btn {
-      display: inline-block;
-      margin-top: 20px;
-      background: var(--brand);
-      color: #fff;
-      padding: 10px 18px;
-      border-radius: 10px;
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+    }
+    header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    main {
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px 40px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 20px 0 8px;
+      color: #111827;
+    }
+    h2:first-child { margin-top: 0; }
+    p, li {
       font-size: 14px;
+      color: #4B5563;
+      margin: 0 0 10px;
+    }
+    ul, ol {
+      padding-left: 20px;
+      margin: 0 0 12px;
+    }
+    .btn {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 12px 20px;
+      background: #D9383A;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      border-radius: 12px;
+    }
+    .btn:hover { background: #B8282A; }
+    .box {
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin: 16px 0;
+    }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: #6B7280;
+      margin-top: 24px;
+    }
+    footer a {
+      color: #D9383A;
+      text-decoration: none;
+      font-weight: 700;
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <div class="header">
-      <span class="badge">NaPorta Delivery</span>
-      <h1>Política de Privacidade</h1>
-      <p class="updated">Última atualização: 08 de dezembro de 2026</p>
+  <header>
+    <img src="icon-192.png" alt="Compra Aí" />
+    <h1>Política de Privacidade</h1>
+    <p>Compra Aí • Delivery Local</p>
+  </header>
+  <main>
+    <div class="card">
+      
+<h2>1. Introdução</h2>
+<p>Esta Política de Privacidade descreve como o aplicativo <strong>Compra Aí</strong> coleta, utiliza e protege os dados pessoais dos usuários, em conformidade com a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).</p>
+
+<h2>2. Dados Coletados</h2>
+<ul>
+  <li><strong>Dados de conta:</strong> nome e e-mail fornecidos no cadastro ou via login com Google/Apple.</li>
+  <li><strong>Dados de entrega:</strong> nome, telefone/WhatsApp e endereço informados no momento do pedido.</li>
+  <li><strong>Dados de pedidos e comunicação:</strong> itens solicitados, histórico recente de pedidos e mensagens trocadas no chat com o estabelecimento.</li>
+</ul>
+
+<h2>3. Finalidade do Uso</h2>
+<p>Seus dados são usados exclusivamente para autenticar sua conta, enviar seus pedidos aos estabelecimentos escolhidos, viabilizar a entrega e permitir suporte via chat ou chamada de voz durante pedidos ativos.</p>
+
+<h2>4. Pagamentos</h2>
+<p>O <strong>Compra Aí</strong> não armazena dados de cartões de crédito ou débito. Pagamentos via Pix são realizados diretamente para a chave do estabelecimento parceiro.</p>
+
+<h2>5. Compartilhamento de Dados</h2>
+<p>Os dados de entrega e contato são compartilhados apenas com o estabelecimento parceiro no qual você realizou o pedido, estritamente para preparo e entrega.</p>
+
+<h2>6. Exclusão de Conta e Dados (LGPD)</h2>
+<p>Você pode excluir permanentemente sua conta e todos os seus dados a qualquer momento diretamente no aplicativo em <strong>Perfil → Excluir minha conta e dados</strong>, ou seguindo as instruções na página <a href="/excluir-conta.html">Excluir Conta</a>.</p>
+
+<h2>7. Contato</h2>
+<p>Dúvidas sobre privacidade ou solicitações relacionadas aos seus dados podem ser enviadas para: <strong>miguelmoreiramartins14@gmail.com</strong>.</p>
+<p><em>Última atualização: Dezembro de 2026.</em></p>
+
+      <a class="btn" href="/">Voltar para o Compra Aí</a>
     </div>
-
-    <p>O <strong>NaPorta</strong> (<a href="https://appnaporta.com.br">appnaporta.com.br</a>) respeita a sua privacidade e protege os seus dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).</p>
-
-    <h2>1. Dados que coletamos</h2>
-    <ul>
-      <li><strong>Dados de cadastro e login:</strong> nome, endereço de e-mail, telefone e foto de perfil (quando você opta por entrar com sua conta Google).</li>
-      <li><strong>Dados de entrega:</strong> endereço completo, ponto de referência e histórico de pedidos realizados na plataforma.</li>
-      <li><strong>Dados de lojistas e parceiros:</strong> informações comerciais do estabelecimento, cardápio, imagens de produtos e dados de contato para operação na plataforma.</li>
-      <li><strong>Comunicações:</strong> mensagens trocadas no chat do pedido e registros técnicos necessários para chamadas de voz dentro do aplicativo.</li>
-    </ul>
-
-    <h2>2. Como utilizamos seus dados</h2>
-    <ul>
-      <li>Criar e autenticar sua conta com segurança;</li>
-      <li>Processar, transmitir e acompanhar seus pedidos junto aos estabelecimentos parceiros;</li>
-      <li>Permitir a comunicação direta entre cliente e estabelecimento durante o pedido;</li>
-      <li>Enviar notificações transacionais essenciais sobre a sua conta ou pedido;</li>
-      <li>Prevenir fraudes, pedidos duplicados e abusos na plataforma.</li>
-    </ul>
-
-    <h2>3. Compartilhamento de informações</h2>
-    <p>Não vendemos nem alugamos seus dados pessoais. As informações estritamente necessárias para a entrega (nome, endereço, telefone e itens do pedido) são compartilhadas apenas com o estabelecimento escolhido por você e com provedores técnicos essenciais de infraestrutura, autenticação e hospedagem.</p>
-
-    <h2>4. Armazenamento e segurança</h2>
-    <p>Utilizamos criptografia em trânsito (HTTPS/TLS), controle de acesso restrito no banco de dados e autenticação segura. Imagens substituídas ou removidas por lojistas são excluídas automaticamente de nossos servidores.</p>
-
-    <h2>5. Seus direitos (LGPD)</h2>
-    <p>Você pode solicitar a qualquer momento a confirmação, acesso, correção ou exclusão definitiva da sua conta e dos seus dados pessoais enviando um e-mail para nossa equipe de suporte.</p>
-
-    <h2>6. Contato e Encarregado de Dados</h2>
-    <p>Em caso de dúvidas ou solicitações sobre privacidade, entre em contato pelo e-mail: <a href="mailto:miguelmoreiramartins14@gmail.com">miguelmoreiramartins14@gmail.com</a>.</p>
-
-    <a href="https://appnaporta.com.br" class="back-btn">Voltar para o NaPorta</a>
+    <footer>
+      <p>Compra Aí • <a href="https://compraaidelivery.com.br">compraaidelivery.com.br</a></p>
+      <p>
+        <a href="/privacidade.html">Privacidade</a> •
+        <a href="/termos.html">Termos de Uso</a> •
+        <a href="/excluir-conta.html">Excluir Conta</a>
+      </p>
+    </footer>
   </main>
 </body>
 </html>

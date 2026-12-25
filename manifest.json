@@ -1,34 +1,41 @@
 {
-  "name": "Compra Aí",
+  "id": "/",
+  "name": "Compra Aí • Delivery",
   "short_name": "Compra Aí",
-  "description": "Delivery de comida, farmácia e supermercado em Piranhas - GO e região.",
-  "start_url": "/",
+  "description": "Peça comida, farmácia e mercado sem sair de casa pelo Compra Aí.",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F8F9FA",
-  "theme_color": "#E11D2E",
+  "background_color": "#D9383A",
+  "theme_color": "#D9383A",
+  "lang": "pt-BR",
+  "categories": [
+    "food",
+    "shopping",
+    "lifestyle"
+  ],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon-192-maskable.png",
+      "src": "icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/icon-512-maskable.png",
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
