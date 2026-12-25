@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#EA1D2C" />
+  <meta name="theme-color" content="#D9383A" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="NaPorta" />
-  <title>NaPorta • Delivery</title>
-  <meta name="description" content="Peça comida, farmácia e mercado sem sair de casa pelo NaPorta." />
+  <meta name="apple-mobile-web-app-title" content="Compra Aí" />
+  <title>Compra Aí • Delivery</title>
+  <meta name="description" content="Peça comida, farmácia e mercado sem sair de casa pelo Compra Aí." />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23EA1D2C'/%3E%3Cpath d='M18 50V26a14 14 0 0 1 28 0v24' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='13' y1='50' x2='51' y2='50' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='39' cy='35' r='3.5' fill='%23FFFFFF'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-180.png" />
   <link rel="preconnect" href="https://ggewwnbeupvidvbohptm.supabase.co" crossorigin />
 
@@ -28,10 +28,10 @@
         extend: {
           fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'] },
           colors: {
-            brand: '#EA1D2C',
-            brandDark: '#C81422',
+            brand: '#D9383A',
+            brandDark: '#B8282A',
             graphite: '#1F2937',
-            surface: '#F5F5F7'
+            surface: '#F7F8FA'
           }
         }
       }
@@ -70,17 +70,44 @@
     .anim-fade { animation: fadeUp 0.18s ease-out both; }
     .anim-sheet { animation: slideUpSheet 0.22s ease-out both; }
     .anim-ring { animation: pulseRing 1.8s ease-out infinite; }
-    @keyframes splashLogoPop {
-      0% { opacity: 0; transform: scale(0.72) translateY(10px); }
-      60% { opacity: 1; transform: scale(1.06) translateY(-2px); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
+    @keyframes splashLogoSpring {
+      0% { opacity: 0; transform: scale(0.45) rotate(-8deg); }
+      65% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+      100% { opacity: 1; transform: scale(1) rotate(0deg); }
     }
-    @keyframes splashProgress {
-      0% { width: 0%; }
-      100% { width: 100%; }
+    @keyframes splashRipple {
+      0% { transform: scale(0.85); opacity: 0.55; }
+      100% { transform: scale(2.15); opacity: 0; }
     }
-    .anim-splash-pop { animation: splashLogoPop 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
-    .anim-splash-bar { animation: splashProgress 0.65s ease-out forwards; }
+    @keyframes splashTextReveal {
+      0% { opacity: 0; transform: translateY(16px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes splashSheen {
+      0% { transform: translateX(-140%) skewX(-22deg); }
+      100% { transform: translateX(240%) skewX(-22deg); }
+    }
+    #app-splash {
+      background: radial-gradient(circle at 50% 42%, #E84547 0%, #D9383A 52%, #AD2224 100%);
+      transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    #app-splash.splash-exit {
+      opacity: 0;
+      transform: scale(1.08);
+      pointer-events: none;
+    }
+    .anim-splash-logo { animation: splashLogoSpring 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+    .anim-splash-ripple-1 { animation: splashRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.15s infinite; }
+    .anim-splash-ripple-2 { animation: splashRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.55s infinite; }
+    .anim-splash-title { animation: splashTextReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both; }
+    .anim-splash-sub { animation: splashTextReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both; }
+    .anim-splash-sheen {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.48), transparent);
+      animation: splashSheen 0.9s ease-in-out 0.35s both;
+      pointer-events: none;
+    }
 
     @media print {
       body { background: #FFFFFF !important; padding: 0 !important; margin: 0 !important; }
@@ -106,9 +133,9 @@
       }
     }
 
-    /* NaPorta — layout adaptativo. Mobile original preservado até 639px. */
+    /* Compra Aí — layout adaptativo. Mobile original preservado até 639px. */
     @media screen and (min-width: 640px) {
-      body { background: #F5F5F7; padding: 0 !important; }
+      body { background: #F7F8FA; padding: 0 !important; }
       #app-shell { width: 100%; max-width: 1600px; min-height: 100vh; border: 0; border-radius: 0; box-shadow: none; overflow: clip; }
       #customer-header, #panel-header { height: 64px; padding-inline: clamp(20px, 3vw, 48px); }
       #customer-header > button { flex: 0 1 auto; max-width: 70%; }
@@ -116,7 +143,7 @@
       #header-city-label, #panel-header-title { font-size: 15px; }
       #customer-bottom-nav { max-width: 1600px; height: 64px; padding-inline: max(16px, calc((100% - 800px) / 2)); }
       #customer-bottom-nav button { min-height: 48px; border-radius: 12px; }
-      #customer-bottom-nav button:hover { background: #F5F5F7; }
+      #customer-bottom-nav button:hover { background: #F7F8FA; }
       #customer-bottom-nav button span { font-size: 12px; }
       #floating-cart-bar { max-width: 460px; bottom: 76px; left: auto; right: max(16px, calc((100vw - 1600px) / 2 + 24px)); transform: none; }
       #main-view { min-width: 0; padding-bottom: 152px; }
@@ -157,26 +184,84 @@
       .np-catalog-grid { grid-template-columns: repeat(4, minmax(0,1fr)); }
       [id^="store-sec-"], .np-orders-grid { grid-template-columns: repeat(3, minmax(0,1fr)); }
     }
+
+    /* === MODO NOTURNO (COMPRA AÍ) === */
+    html.dark body,
+    html.dark #app-shell {
+      background-color: #0F1115 !important;
+      color: #F3F4F6 !important;
+    }
+    html.dark #customer-header,
+    html.dark #customer-bottom-nav,
+    html.dark .bg-white {
+      background-color: #181B22 !important;
+      color: #F3F4F6 !important;
+      border-color: #262A34 !important;
+    }
+    html.dark .bg-surface {
+      background-color: #111318 !important;
+      color: #E5E7EB !important;
+      border-color: #262A34 !important;
+    }
+    html.dark .text-graphite { color: #F3F4F6 !important; }
+    html.dark .text-gray-500,
+    html.dark .text-gray-600 { color: #9CA3AF !important; }
+    html.dark .border-gray-200,
+    html.dark .border-gray-100,
+    html.dark .border-gray-300 { border-color: #262A34 !important; }
+    html.dark input,
+    html.dark select,
+    html.dark textarea {
+      background-color: #111318 !important;
+      color: #F3F4F6 !important;
+      border-color: #2E3340 !important;
+    }
+    html.dark .bg-red-50,
+    html.dark .bg-red-50\/50,
+    html.dark .bg-red-50\/40,
+    html.dark .bg-red-50\/30 {
+      background-color: rgba(217, 56, 58, 0.16) !important;
+    }
+    html.dark .bg-gray-50,
+    html.dark .bg-gray-100 {
+      background-color: #151820 !important;
+    }
+    html.dark #customer-bottom-nav button:hover {
+      background-color: #232732 !important;
+    }
   </style>
+  <script>
+    window.compraAiLogoFallback = function(img, size) {
+      const step = Number(img.dataset.step || 0);
+      img.dataset.step = String(step + 1);
+      const file = size === 512 ? 'icon-512.png' : 'icon-192.png';
+      if (step === 0) {
+        img.src = 'https://martins14-lgtm.github.io/naporta/' + file;
+      } else if (step === 1) {
+        img.src = 'https://appnaporta.com.br/' + file;
+      } else {
+        img.onerror = null;
+        img.src = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%23D9383A%27%2F%3E%3Cpath%20d%3D%27M18%2024h28l-2.5%2024a4%204%200%200%201-4%203.6h-15a4%204%200%200%201-4-3.6L18%2024z%27%20fill%3D%27none%27%20stroke%3D%27%23FFFFFF%27%20stroke-width%3D%274.2%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M24%2024v-4a8%208%200%200%201%2016%200v4%27%20fill%3D%27none%27%20stroke%3D%27%23FFFFFF%27%20stroke-width%3D%274.2%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E";
+      }
+    };
+  </script>
 </head>
 <body class="min-h-screen sm:py-3">
 
-  <!-- TELA DE INICIAÇÃO (SPLASH SCREEN ESTILO IFOOD) -->
-  <div id="app-splash" class="fixed inset-0 z-[95] bg-brand text-white flex flex-col items-center justify-center px-6 transition-all duration-300">
-    <div class="anim-splash-pop flex flex-col items-center gap-3.5 text-center">
-      <div class="w-24 h-24 rounded-[28px] bg-white text-brand flex items-center justify-center shadow-2xl shadow-black/20">
-        <svg class="w-14 h-14" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <path d="M18 50V26a14 14 0 0 1 28 0v24" stroke="currentColor" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="13" y1="50" x2="51" y2="50" stroke="currentColor" stroke-width="5.2" stroke-linecap="round"/>
-          <circle cx="39" cy="35" r="3.6" fill="currentColor"/>
-        </svg>
+  <!-- TELA DE INICIAÇÃO (SPLASH SCREEN) -->
+  <div id="app-splash" class="fixed inset-0 z-[95] text-white flex flex-col items-center justify-center px-6 overflow-hidden">
+    <div class="flex flex-col items-center gap-4 text-center">
+      <div class="relative flex items-center justify-center">
+        <span class="absolute w-28 h-28 rounded-[34px] border-2 border-white/40 anim-splash-ripple-1 pointer-events-none"></span>
+        <span class="absolute w-28 h-28 rounded-[34px] border border-white/25 anim-splash-ripple-2 pointer-events-none"></span>
+        <div class="anim-splash-logo relative w-28 h-28 rounded-[32px] bg-white overflow-hidden flex items-center justify-center shadow-2xl shadow-black/30 ring-4 ring-white/20">
+          <img src="./icon-512.png" alt="Compra Aí" onerror="window.compraAiLogoFallback(this, 512)" class="w-full h-full object-cover" />
+          <div class="anim-splash-sheen"></div>
+        </div>
       </div>
-      <div>
-        <div class="text-3xl font-black tracking-tight leading-none">NaPorta</div>
-        <div class="text-xs font-semibold text-white/85 mt-1.5">Delivery local na sua porta</div>
-      </div>
-      <div class="w-28 h-1 rounded-full bg-white/25 overflow-hidden mt-2">
-        <div class="h-full bg-white rounded-full anim-splash-bar"></div>
+      <div class="space-y-1">
+        <div class="anim-splash-title text-3xl font-black tracking-tight leading-none drop-shadow-sm">Compra Aí</div>
+        <div class="anim-splash-sub text-xs font-semibold text-white/85 tracking-wide">Delivery local sem sair de casa</div>
       </div>
     </div>
   </div>
@@ -225,13 +310,7 @@
     <!-- CABEÇALHO GRAFITE PARA PAINEL DO PARCEIRO / SUPER ADMIN -->
     <header id="panel-header" class="hidden sticky top-0 z-30 bg-graphite text-white px-4 h-14 flex items-center justify-between gap-2 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="w-7 h-7 rounded-lg bg-brand text-white flex items-center justify-center shrink-0 shadow-sm">
-          <svg class="w-4 h-4" viewBox="0 0 64 64" fill="none">
-            <path d="M18 50V26a14 14 0 0 1 28 0v24" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-            <line x1="13" y1="50" x2="51" y2="50" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
-            <circle cx="39" cy="35" r="3.5" fill="#FFFFFF"/>
-          </svg>
-        </span>
+        <img src="./icon-192.png" alt="Compra Aí" onerror="window.compraAiLogoFallback(this, 192)" class="w-7 h-7 rounded-lg object-cover shrink-0 shadow-sm" />
         <span id="panel-header-badge" class="px-2 py-0.5 rounded-md bg-brand text-white text-[10px] font-black uppercase tracking-wider shrink-0">PARCEIRO</span>
         <span id="panel-header-title" class="text-xs font-extrabold truncate">Painel do Parceiro</span>
       </div>
@@ -299,7 +378,7 @@
     const MAX_RECENT_ORDERS = 4;
     const STORAGE_BUCKET = 'naporta-media';
     const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.delivery';
-    const PRIVACY_POLICY_URL = 'https://appnaporta.com.br/privacidade.html';
+    const PRIVACY_POLICY_URL = 'https://compraaidelivery.com.br/privacidade.html';
     const NAPORTA_PARTNER_INSTAGRAM = 'https://www.instagram.com/naportadelivery.ofc?hvrq=MmdtNmY0MTllMm5w';
 
     const INITIAL_URL_PARAMS = String(window.location.hash || '') + String(window.location.search || '');
@@ -448,6 +527,8 @@
       categories: [...DEFAULT_CATEGORIES],
       selectedCategory: 'Todos',
       searchQuery: '',
+      darkMode: safeStorage.get('compraai_dark_mode') === '1',
+      merchantProductSearch: '',
       selectedStoreId: null,
       loadingStoreMenu: false,
       user: null,
@@ -544,7 +625,7 @@
     }
 
     function imgFallback(label) {
-      return `this.onerror=null;this.src='https://placehold.co/400x400/EA1D2C/FFFFFF?text=${encodeURIComponent((label || 'NaPorta').slice(0, 14))}'`;
+      return `this.onerror=null;this.src='https://placehold.co/400x400/D9383A/FFFFFF?text=${encodeURIComponent((label || 'Compra Aí').slice(0, 14))}'`;
     }
 
     function openImageZoom(url, caption = '') {
@@ -688,7 +769,7 @@
         .replace(/[^A-Za-z0-9 ]/g, '')
         .toUpperCase()
         .trim()
-        .slice(0, maxLen) || 'NAPORTA';
+        .slice(0, maxLen) || 'COMPRAAI';
     }
 
     function emvField(id, value) {
@@ -714,7 +795,7 @@
       return validateAndFormatPixKey(raw, inferredType).valid;
     }
 
-    function generatePixPayload(pixKey, merchantName, cityLabel, amount, txid = 'NAPORTA') {
+    function generatePixPayload(pixKey, merchantName, cityLabel, amount, txid = 'COMPRAAI') {
       const cleanRawKey = String(pixKey || '').trim();
       if (!cleanRawKey || cleanRawKey.toLowerCase() === 'pix@naporta.com.br') return '';
       const cityObj = GOIAS_CITIES.find(c => c.name === cityLabel);
@@ -724,7 +805,7 @@
       const mai = emvField('26', gui + key);
       const cleanName = normalizeAscii(merchantName, 25);
       const cleanCity = normalizeAscii(pixCity, 15);
-      const cleanTxid = normalizeAscii(txid, 20).replace(/\s+/g, '') || 'NAPORTA';
+      const cleanTxid = normalizeAscii(txid, 20).replace(/\s+/g, '') || 'COMPRAAI';
 
       const base =
         emvField('00', '01') +
@@ -815,7 +896,7 @@
         const bar = document.createElement('div');
         bar.className = 'bg-graphite text-white border border-brand/40 px-4 py-3 rounded-2xl shadow-xl anim-fade text-left';
         bar.innerHTML = `
-          <div class="text-[10px] font-black uppercase tracking-wider text-brand">NaPorta • Notificação</div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-brand">Compra Aí • Notificação</div>
           <div class="text-xs font-extrabold mt-0.5">${esc(title)}</div>
           <div class="text-[11px] text-gray-200 mt-0.5">${esc(body)}</div>
         `;
@@ -1007,16 +1088,10 @@
     }
 
     // =========================================================================
-    // 4B. LOGO NAPORTA, ALERTA SONORO, UPLOAD STORAGE, DESCONTOS E AVALIAÇÕES
+    // 4B. LOGO COMPRA AÍ, ALERTA SONORO, UPLOAD STORAGE, DESCONTOS E AVALIAÇÕES
     // =========================================================================
     function renderNaPortaLogoSvg(sizeClass = 'w-6 h-6') {
-      return `
-        <svg class="${sizeClass}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-          <path d="M18 50V26a14 14 0 0 1 28 0v24" stroke="currentColor" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="13" y1="50" x2="51" y2="50" stroke="currentColor" stroke-width="5.2" stroke-linecap="round"/>
-          <circle cx="39" cy="35" r="3.6" fill="currentColor"/>
-        </svg>
-      `;
+      return `<img src="./icon-192.png" alt="Compra Aí" onerror="window.compraAiLogoFallback(this, 192)" class="${sizeClass} rounded-lg object-cover" />`;
     }
 
     function unlockAudioContext() {
@@ -1148,7 +1223,7 @@
       const lines = [
         '================================',
         normalizeAscii(store?.name || order.storeName, 32),
-        'COMANDA DE PEDIDO - NAPORTA',
+        'COMANDA DE PEDIDO - COMPRA AI',
         `PEDIDO: ${order.code}  ${dateStr} ${timeStr}`,
         '================================',
         ...(order.items || []).flatMap(it => {
@@ -1684,7 +1759,7 @@
         <div class="font-mono text-black bg-white space-y-2.5 text-[12px] leading-snug">
           <div class="text-center border-b-2 border-dashed border-black pb-2">
             <div class="text-sm font-black uppercase tracking-wide">${esc(store?.name || order.storeName)}</div>
-            <div class="text-[11px] font-bold">COMANDA DE PEDIDO • NAPORTA</div>
+            <div class="text-[11px] font-bold">COMANDA DE PEDIDO • COMPRA AÍ</div>
             <div class="text-base font-black mt-1">${esc(order.code)}</div>
             <div class="text-[11px]">${dateStr} às ${timeStr} • ${esc(statusMap[order.status] || order.status)}</div>
           </div>
@@ -1721,7 +1796,7 @@
           </div>
 
           <div class="text-center text-[10px] pt-2 border-t border-dashed border-black">
-            Pedido via NaPorta Delivery
+            Pedido via Compra Aí Delivery
           </div>
         </div>
       `;
@@ -2034,6 +2109,7 @@
     // 5. INICIALIZAÇÃO + SUPABASE ESCALA (LAZY LOADING + SYNC)
     // =========================================================================
     async function initApp() {
+      applyDarkMode();
       state.stores = [];
       loadSavedLocalState();
       syncStoresOpenBySchedule(true);
@@ -2113,10 +2189,8 @@
           if (activeSession?.user) {
             applyAuthUser(activeSession.user);
           } else if (state.mode === 'customer' && state.user) {
-            // Evita manter sessão fantasma sem token válido no Supabase Auth
             applyAuthUser(null);
           }
-          // Revalida sessão de Super Admin no servidor (não confia apenas no localStorage)
           if (state.adminAuthenticated) {
             const isRealAdmin = Boolean(activeSession?.user && activeSession.user.app_metadata?.role === 'admin');
             if (!isRealAdmin) {
@@ -2134,7 +2208,6 @@
           syncStoresFromSupabase()
         ]);
 
-        // Revalida sessão de Parceiro contra o e-mail real autenticado no Supabase
         if (state.merchantAuthenticated) {
           try {
             const mSess = await ensureFreshAuthSession();
@@ -2161,9 +2234,9 @@
       } else {
         applyStoreDeepLinkFromUrl();
       }
-      const remainingSplash = Math.max(0, 680 - (Date.now() - SPLASH_START_MS));
+      const remainingSplash = Math.max(0, 1150 - (Date.now() - SPLASH_START_MS));
       setTimeout(() => dismissSplashScreen(), remainingSplash);
-      setTimeout(() => maybeShowStartupPopupAd(), remainingSplash + 380);
+      setTimeout(() => maybeShowStartupPopupAd(), remainingSplash + 480);
     }
 
     const SPLASH_START_MS = Date.now();
@@ -2172,12 +2245,10 @@
       state.splashDismissed = true;
       const el = document.getElementById('app-splash');
       if (!el) return;
-      el.style.opacity = '0';
-      el.style.transform = 'scale(1.03)';
-      el.style.pointerEvents = 'none';
-      setTimeout(() => { el.classList.add('hidden'); }, 280);
+      el.classList.add('splash-exit');
+      setTimeout(() => { el.classList.add('hidden'); }, 460);
     }
-    setTimeout(() => dismissSplashScreen(), 1250);
+    setTimeout(() => dismissSplashScreen(), 1800);
 
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
@@ -2198,7 +2269,7 @@
         const choice = await promptEv.userChoice;
         state.deferredInstallPrompt = null;
         if (choice?.outcome === 'accepted') {
-          showToast('NaPorta instalado na sua tela inicial!');
+          showToast('Compra Aí instalado na sua tela inicial!');
         }
         renderView();
       } catch (e) {
@@ -2235,8 +2306,8 @@
       if (navigator.share) {
         try {
           await navigator.share({
-            title: `${store.name} • NaPorta Delivery`,
-            text: `Peça direto na ${store.name} pelo NaPorta:`,
+            title: `${store.name} • Compra Aí Delivery`,
+            text: `Peça direto na ${store.name} pelo Compra Aí:`,
             url
           });
           return;
@@ -2324,7 +2395,7 @@
               min_order_delivery: Number(s.min_order_delivery ?? prev?.min_order_delivery ?? 0),
               credit_account: mergedCredit,
               whatsapp: resolvedWhatsapp,
-              image_url: s.image_url || 'https://placehold.co/600x400/EA1D2C/FFFFFF?text=NaPorta',
+              image_url: s.image_url || 'https://placehold.co/600x400/D9383A/FFFFFF?text=Compra+Ai',
               addon_groups: Array.isArray(s.addon_groups) ? s.addon_groups : (prev?.addon_groups || []),
               products: prev?.products || [],
               promo: s.promo || null,
@@ -2415,7 +2486,6 @@
         if (state.mode === 'merchant' && state.merchantAuthenticated && isUuid(state.merchantStoreId)) {
           query = query.eq('store_id', state.merchantStoreId);
         } else if (state.mode === 'admin' && state.adminAuthenticated) {
-          // Admin vê os pedidos recentes gerais
         } else {
           const uid = sess?.user?.id || state.user?.id;
           if (!uid) return;
@@ -2441,9 +2511,9 @@
             localMap.set(row.id, {
               ...(existing || {}),
               id: row.id,
-              code: isUuid(row.id) ? `NP-${String(row.id).slice(0, 4).toUpperCase()}` : (existing?.code || `NP-${String(row.id).slice(0, 4).toUpperCase()}`),
+              code: isUuid(row.id) ? `CA-${String(row.id).slice(0, 4).toUpperCase()}` : (existing?.code || `CA-${String(row.id).slice(0, 4).toUpperCase()}`),
               storeId: row.store_id,
-              storeName: store ? store.name : (existing?.storeName || 'Loja NaPorta'),
+              storeName: store ? store.name : (existing?.storeName || 'Loja Compra Aí'),
               userId: row.user_id || existing?.userId || null,
               userEmail: existing?.userEmail || '',
               customerName: meta._customerName || existing?.customerName || '',
@@ -2579,8 +2649,32 @@
     }
 
     // =========================================================================
-    // 6. NAVEGAÇÃO, CABEÇALHOS E RENDERIZAÇÃO PRINCIPAL
+    // 6. NAVEGAÇÃO, CABEÇALHOS, MODO NOTURNO E RENDERIZAÇÃO PRINCIPAL
     // =========================================================================
+    function applyDarkMode() {
+      document.documentElement.classList.toggle('dark', Boolean(state.darkMode));
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) metaTheme.setAttribute('content', state.darkMode ? '#181B22' : '#D9383A');
+    }
+
+    function toggleDarkMode() {
+      state.darkMode = !state.darkMode;
+      safeStorage.set('compraai_dark_mode', state.darkMode ? '1' : '0');
+      applyDarkMode();
+      renderView();
+      showToast(state.darkMode ? 'Modo Noturno ativado!' : 'Modo Claro ativado!');
+    }
+
+    function handleMerchantProductSearch(val) {
+      state.merchantProductSearch = val;
+      renderView();
+      const inp = document.getElementById('m-prod-search-input');
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(val.length, val.length);
+      }
+    }
+
     function renderApp() {
       const isCustomer = state.mode === 'customer';
       document.getElementById('customer-header').classList.toggle('hidden', !isCustomer);
@@ -2590,7 +2684,7 @@
       if (!isCustomer) {
         document.getElementById('panel-header-badge').textContent = state.mode === 'merchant' ? 'PARCEIRO' : 'ADMIN';
         document.getElementById('panel-header-title').textContent =
-          state.mode === 'merchant' ? 'Painel do Parceiro' : 'Super Admin • NaPorta';
+          state.mode === 'merchant' ? 'Painel do Parceiro' : 'Super Admin • Compra Aí';
       }
 
       document.getElementById('header-city-label').textContent = state.city;
@@ -2741,7 +2835,7 @@
                 </svg>
               </div>
               <div class="space-y-1">
-                <span class="inline-block px-2.5 py-0.5 rounded-full bg-red-50 text-brand text-[10px] font-black uppercase">Expansão NaPorta</span>
+                <span class="inline-block px-2.5 py-0.5 rounded-full bg-red-50 text-brand text-[10px] font-black uppercase">Expansão Compra Aí</span>
                 <h2 class="text-base font-black text-graphite">Ainda estamos chegando em ${esc(shortCity)}!</h2>
                 <p class="text-xs text-gray-500 leading-relaxed">
                   No momento ainda não temos estabelecimentos parceiros ativos em <strong class="text-graphite">${esc(state.city)}</strong>. Você pode trocar para uma cidade já atendida a qualquer momento.
@@ -2766,7 +2860,7 @@
             <div class="relative z-10">
               <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
                 ${renderNaPortaLogoSvg('w-3.5 h-3.5 text-white')}
-                <span>NaPorta • ${esc(shortCity)}</span>
+                <span>Compra Aí • ${esc(shortCity)}</span>
               </div>
               <h1 class="text-base font-black leading-snug mt-1.5">Peça comida, farmácia e mercado sem sair de casa</h1>
               <p class="text-[11px] text-white/90 mt-1">Pix direto para o lojista, cartão ou dinheiro na entrega.</p>
@@ -3414,7 +3508,7 @@
               <div class="w-14 h-14 rounded-2xl bg-brand text-white mx-auto flex items-center justify-center shadow-md shadow-brand/25">
                 ${renderNaPortaLogoSvg('w-8 h-8 text-white')}
               </div>
-              <h2 class="text-xl font-black text-graphite pt-1">Na<span class="text-brand">Porta</span></h2>
+              <h2 class="text-xl font-black text-graphite pt-1">Compra <span class="text-brand">Aí</span></h2>
               <p class="text-xs text-gray-500">Peça sem sair de casa em segundos</p>
             </div>
 
@@ -3505,7 +3599,7 @@
       }
       try {
         if (!['https:', 'http:'].includes(window.location.protocol)) {
-          showToast('Abra o NaPorta pelo endereço publicado no navegador para entrar com Google.');
+          showToast('Abra o Compra Aí pelo endereço publicado no navegador para entrar com Google.');
           return;
         }
         const redirectTo = window.location.origin + window.location.pathname;
@@ -3529,7 +3623,7 @@
       }
       try {
         if (!['https:', 'http:'].includes(window.location.protocol)) {
-          showToast('Abra o NaPorta pelo endereço publicado para entrar com a Apple.');
+          showToast('Abra o Compra Aí pelo endereço publicado para entrar com a Apple.');
           return;
         }
         const redirectTo = window.location.origin + window.location.pathname;
@@ -3740,8 +3834,8 @@
               </div>
               <div class="flex-1 min-w-0 space-y-2">
                 <div>
-                  <div class="text-xs font-black text-graphite">Curtiu pedir pelo NaPorta?</div>
-                  <p class="text-[11px] text-gray-500 mt-0.5">Avalie o app na Play Store e ajude o NaPorta a crescer na sua cidade.</p>
+                  <div class="text-xs font-black text-graphite">Curtiu pedir pelo Compra Aí?</div>
+                  <p class="text-[11px] text-gray-500 mt-0.5">Avalie o app na Play Store e ajude o Compra Aí a crescer na sua cidade.</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <button type="button" onclick="openPlayStoreRating()" class="px-3 py-1.5 rounded-xl bg-brand hover:bg-brandDark text-white text-[11px] font-extrabold transition">Avaliar na Play Store</button>
@@ -3896,17 +3990,21 @@
           <div class="bg-white rounded-2xl border border-gray-200/90 divide-y divide-gray-100 overflow-hidden shadow-sm">
             ${state.deferredInstallPrompt ? `
               <button type="button" onclick="triggerPwaInstall()" class="w-full px-4 py-3.5 flex items-center justify-between text-left bg-red-50/50 hover:bg-red-50">
-                <span class="text-xs font-extrabold text-brand">📲 Instalar NaPorta na tela inicial</span>
+                <span class="text-xs font-extrabold text-brand">📲 Instalar Compra Aí na tela inicial</span>
                 <span class="text-xs text-brand font-bold">›</span>
               </button>
             ` : ''}
+            <button type="button" onclick="toggleDarkMode()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
+              <span class="text-xs font-bold text-graphite">${state.darkMode ? '☀️ Ativar Modo Claro' : '🌙 Ativar Modo Noturno'}</span>
+              <span class="text-[11px] font-extrabold ${state.darkMode ? 'text-brand' : 'text-gray-500'}">${state.darkMode ? 'Escuro' : 'Claro'}</span>
+            </button>
             <button type="button" onclick="openCitySheet()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
               <span class="text-xs font-bold text-graphite">Alterar cidade</span>
               <span class="text-[11px] font-bold text-brand">${esc(state.city)}</span>
             </button>
             ${!isIOS() ? `
               <button type="button" onclick="openPlayStoreRating()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
-                <span class="text-xs font-bold text-graphite">★ Avaliar o NaPorta na Play Store</span>
+                <span class="text-xs font-bold text-graphite">★ Avaliar o Compra Aí na Play Store</span>
                 <span class="text-xs text-brand font-bold">›</span>
               </button>
             ` : ''}
@@ -3954,16 +4052,16 @@
       openModal(`
         <div class="w-full max-w-[400px] max-h-[84vh] bg-white rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl anim-sheet">
           <div class="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between shrink-0">
-            <h3 class="text-sm font-black text-graphite">Termos de Uso e Privacidade • NaPorta</h3>
+            <h3 class="text-sm font-black text-graphite">Termos de Uso e Privacidade • Compra Aí</h3>
             <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-full bg-surface text-graphite font-bold">✕</button>
           </div>
           <div class="p-4 overflow-y-auto space-y-2.5 text-xs text-gray-600 leading-relaxed">
-            <p><strong class="text-graphite">1. Papel do NaPorta (Termos de Uso):</strong> o NaPorta atua exclusivamente como plataforma tecnológica de intermediação entre clientes e estabelecimentos parceiros. O preparo, qualidade, preços, prazos de entrega, troco, cancelamentos e eventuais reembolsos são de responsabilidade integral do estabelecimento escolhido.</p>
+            <p><strong class="text-graphite">1. Papel do Compra Aí (Termos de Uso):</strong> o Compra Aí atua exclusivamente como plataforma tecnológica de intermediação entre clientes e estabelecimentos parceiros. O preparo, qualidade, preços, prazos de entrega, troco, cancelamentos e eventuais reembolsos são de responsabilidade integral do estabelecimento escolhido.</p>
             <p><strong class="text-graphite">2. Dados coletados (LGPD):</strong> coletamos apenas seu e-mail (para login), nome, telefone e endereço informados no momento do pedido, exclusivamente para entrega e comunicação com a loja escolhida.</p>
-            <p><strong class="text-graphite">3. Pagamentos:</strong> o NaPorta não armazena dados de cartão de crédito ou débito. Pagamentos via Pix são feitos diretamente para a chave do estabelecimento.</p>
+            <p><strong class="text-graphite">3. Pagamentos:</strong> o Compra Aí não armazena dados de cartão de crédito ou débito. Pagamentos via Pix são feitos diretamente para a chave do estabelecimento.</p>
             <p><strong class="text-graphite">4. Chat e Chamadas de Voz:</strong> usados apenas durante pedidos ativos para suporte entre cliente e loja, sendo encerrados após a entrega.</p>
             <p><strong class="text-graphite">5. Exclusão de dados (LGPD):</strong> você pode apagar permanentemente sua conta e todos os seus dados a qualquer momento pela opção <em>"Excluir minha conta e dados"</em> no Perfil.</p>
-            <p class="pt-1 border-t border-gray-100 text-[11px] text-gray-500"><strong class="text-graphite">Contato e Suporte:</strong> miguelmoreiramartins14@gmail.com • appnaporta.com.br</p>
+            <p class="pt-1 border-t border-gray-100 text-[11px] text-gray-500"><strong class="text-graphite">Contato e Suporte:</strong> miguelmoreiramartins14@gmail.com • compraaidelivery.com.br</p>
           </div>
           <div class="p-3.5 border-t border-gray-200 shrink-0">
             <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-graphite text-white text-xs font-extrabold">Entendi</button>
@@ -4000,13 +4098,13 @@
         }
         const { error: rpcErr } = await supabaseClient.rpc('delete_user_account');
         if (rpcErr) {
-          console.error('[NaPorta] delete_user_account:', rpcErr);
+          console.error('[Compra Aí] delete_user_account:', rpcErr);
           showToast('Não foi possível excluir sua conta agora: ' + (rpcErr.message || 'tente novamente.'));
           return;
         }
         try { await supabaseClient.auth.signOut(); } catch (e) {}
       } catch (e) {
-        console.error('[NaPorta] delete_user_account exception:', e);
+        console.error('[Compra Aí] delete_user_account exception:', e);
         showToast('Erro de conexão ao excluir a conta. Tente novamente.');
         return;
       }
@@ -4507,7 +4605,7 @@
 
     function openCustomerSupportWhatsApp(storeId) {
       const store = state.stores.find(s => String(s.id) === String(storeId)) || null;
-      const url = getStoreWhatsAppUrl(store, `Olá! Preciso de suporte no pedido da loja ${store?.name || 'NaPorta'}.`);
+      const url = getStoreWhatsAppUrl(store, `Olá! Preciso de suporte no pedido da loja ${store?.name || 'Compra Aí'}.`);
       if (!url) {
         showToast('Esta loja ainda não cadastrou WhatsApp. Use o chat do pedido.');
         return;
@@ -4899,7 +4997,7 @@
       if (totals.couponAppliedObj && !totals.couponSuperseded && (totals.couponProductDiscount + totals.shippingDiscount) > 0) discountParts.push(`Cupom ${totals.couponAppliedObj.code} (-${formatBRL(totals.couponProductDiscount + totals.shippingDiscount)})`);
       if (totals.paymentDiscountApplied) discountParts.push(`${totals.paymentDiscountPercent}% OFF ${totals.paymentDiscountMethodLabel} (-${formatBRL(totals.paymentDiscount)})`);
       const discountSummary = discountParts.join(' • ');
-      const code = 'NP-' + Math.floor(1000 + Math.random() * 9000);
+      const code = 'CA-' + Math.floor(1000 + Math.random() * 9000);
 
       const d = state.deliveryInfo;
       const creditNoteName = String(state.checkout.creditNoteName || d.name || state.user?.name || 'Cliente').trim();
@@ -4984,7 +5082,7 @@
           }
 
           if (rpcErr || !rpcData) {
-            console.error('[NaPorta] create_order:', rpcErr?.code, rpcErr?.message, rpcErr?.details, rpcErr?.hint);
+            console.error('[Compra Aí] create_order:', rpcErr?.code, rpcErr?.message, rpcErr?.details, rpcErr?.hint);
             const errMsg = String(rpcErr?.message || 'Resposta vazia do servidor');
             if (isAuthErr(rpcErr)) {
               state.user = null;
@@ -5003,14 +5101,14 @@
             finalServerTotal = Number(row.total);
           }
         } catch (e) {
-          console.error('[NaPorta] Falha create_order:', e);
+          console.error('[Compra Aí] Falha create_order:', e);
           showToast('Falha ao confirmar pedido. Consulte seus pedidos antes de tentar novamente.');
           return;
         }
       }
 
       if (!isUuid(createdId)) {
-        console.error('[NaPorta] create_order retornou formato inesperado');
+        console.error('[Compra Aí] create_order retornou formato inesperado');
         showToast('Pedido sem confirmação do servidor. Consulte seus pedidos antes de repetir.');
         await syncOrdersFromSupabase();
         return;
@@ -5062,7 +5160,7 @@
         }
       });
 
-      const finalCode = isUuid(createdId) ? `NP-${String(createdId).slice(0, 4).toUpperCase()}` : code;
+      const finalCode = isUuid(createdId) ? `CA-${String(createdId).slice(0, 4).toUpperCase()}` : code;
       if (state.checkout.paymentMethod === 'pix' && !isPixDelivery && hasValidStorePixKey(store)) {
         const pixCheckFinal = validateAndFormatPixKey(store.pix_key, store.pix_key_type || 'email');
         if (pixCheckFinal.valid) {
@@ -5122,7 +5220,7 @@
       updateCartBadge();
       openOrderSuccessModal(newOrder);
       } catch (e) {
-        console.error('[NaPorta] Checkout:', e);
+        console.error('[Compra Aí] Checkout:', e);
         showToast('Erro no checkout. Consulte seus pedidos antes de repetir.');
       } finally {
         releaseOrderLock();
@@ -5320,13 +5418,13 @@
           .on('broadcast', { event: 'call_decline' }, ({ payload }) => handleCallDeclinedSignal(payload))
           .on('broadcast', { event: 'call_end' }, ({ payload }) => handleCallEndedSignal(payload))
           .subscribe(status => {
-            console.info('[NaPorta] Realtime chamadas:', status);
+            console.info('[Compra Aí] Realtime chamadas:', status);
             if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
               state.callSignalChannel = null;
               setTimeout(() => { if (!document.hidden) setupCallSignalingChannel(); }, 3000);
             }
           });
-      } catch (e) { console.error('[NaPorta] Realtime:', e); }
+      } catch (e) { console.error('[Compra Aí] Realtime:', e); }
     }
 
     function sendCallSignal(eventName, payload) {
@@ -5334,8 +5432,8 @@
       if (!state.callSignalChannel) setupCallSignalingChannel();
       try {
         state.callSignalChannel?.send({ type: 'broadcast', event: eventName, payload }).then(result => {
-          if (result !== 'ok') console.warn('[NaPorta] Sinal de chamada:', eventName, result);
-        }).catch(e => console.error('[NaPorta] Sinal de chamada:', e));
+          if (result !== 'ok') console.warn('[Compra Aí] Sinal de chamada:', eventName, result);
+        }).catch(e => console.error('[Compra Aí] Sinal de chamada:', e));
       } catch (e) {}
     }
 
@@ -5448,7 +5546,7 @@
         client.on('user-published', async (user, mediaType) => {
           if (mediaType !== 'audio') return;
           try { await client.subscribe(user, mediaType); user.audioTrack?.play(); }
-          catch (e) { console.error('[NaPorta] Áudio remoto:', e); }
+          catch (e) { console.error('[Compra Aí] Áudio remoto:', e); }
         });
         client.on('user-left', () => { if (state.callConnected) endAgoraVoiceCall(true); });
         await client.join(data.appId || AGORA_APP_ID, channelName, data.token, data.uid || 0);
@@ -5462,7 +5560,7 @@
         markCallAsConnected();
         return true;
       } catch (e) {
-        console.error('[NaPorta] Chamada:', e);
+        console.error('[Compra Aí] Chamada:', e);
         try { track?.close(); if (client) await client.leave(); } catch (_) {}
         const message = e.name === 'AbortError' ? 'Tempo limite do servidor de voz.' : (e.message || 'Falha na chamada.');
         if (statusEl) statusEl.textContent = message;
@@ -5504,11 +5602,11 @@
       if (!overlay) return;
       overlay.classList.remove('hidden');
       overlay.innerHTML = `
-        <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-emerald-300">Chamada recebida • NaPorta</span></div>
+        <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-emerald-300">Chamada recebida • Compra Aí</span></div>
         <div class="text-center">
           <div class="relative w-28 h-28 mx-auto mb-4 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full bg-emerald-500/35 anim-ring"></div>
-            <div class="relative w-20 h-20 rounded-full bg-emerald-500 text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((payload.fromName || 'N')[0].toUpperCase())}</div>
+            <div class="relative w-20 h-20 rounded-full bg-emerald-500 text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((payload.fromName || 'C')[0].toUpperCase())}</div>
           </div>
           <div class="text-xl font-black">${esc(payload.fromName || 'Contato')}</div>
           <div class="text-xs text-gray-300 mt-1">Pedido ${esc(payload.orderCode || '')} • Tocando...</div>
@@ -5588,11 +5686,11 @@
       overlay.classList.remove('hidden');
 
       overlay.innerHTML = `
-        <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-red-300">Chamada de Voz • NaPorta</span></div>
+        <div class="text-center"><span class="px-3 py-1 rounded-full bg-white/10 text-[11px] font-bold text-red-300">Chamada de Voz • Compra Aí</span></div>
         <div class="text-center">
           <div class="relative w-28 h-28 mx-auto mb-4 flex items-center justify-center">
             <div class="absolute inset-0 rounded-full bg-brand/35 anim-ring"></div>
-            <div class="relative w-20 h-20 rounded-full bg-brand text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((peerName || 'N')[0].toUpperCase())}</div>
+            <div class="relative w-20 h-20 rounded-full bg-brand text-white text-3xl font-black flex items-center justify-center shadow-xl">${esc((peerName || 'C')[0].toUpperCase())}</div>
           </div>
           <div class="text-xl font-black">${esc(peerName)}</div>
           <div id="voice-status-text" class="text-xs text-gray-300 mt-1 font-mono">${isAnswering ? 'Conectando áudio...' : 'Chamando...'}</div>
@@ -5610,7 +5708,7 @@
 
       const fromRole = state.mode === 'merchant' ? 'merchant' : 'customer';
       const fromName = fromRole === 'merchant'
-        ? (order?.storeName || 'Loja NaPorta')
+        ? (order?.storeName || 'Loja Compra Aí')
         : (order?.customerName || state.user?.name || 'Cliente');
 
       const ringPayload = {
@@ -5720,7 +5818,7 @@
               <form onsubmit="submitMerchantLogin(event)" class="space-y-2.5" autocomplete="on">
                 <div>
                   <label for="m-login-email" class="block text-[11px] font-bold text-gray-500 mb-1">E-mail da loja</label>
-                  <input id="m-login-email" name="email" type="email" required autocomplete="username" placeholder="dinapolitana@naporta.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+                  <input id="m-login-email" name="email" type="email" required autocomplete="username" placeholder="loja@compraaidelivery.com.br" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
                 </div>
                 <div>
                   <label for="m-login-pass" class="block text-[11px] font-bold text-gray-500 mb-1">Senha de acesso</label>
@@ -5764,6 +5862,15 @@
       if (state.merchantTab === 'credit') {
         content = renderMerchantCreditTab(store);
       } else if (state.merchantTab === 'menu') {
+        const mSearch = (state.merchantProductSearch || '').trim().toLowerCase();
+        const filteredMerchantProducts = (store.products || []).filter(p => {
+          if (!mSearch) return true;
+          return (
+            String(p.name || '').toLowerCase().includes(mSearch) ||
+            String(p.section || '').toLowerCase().includes(mSearch) ||
+            String(p.description || '').toLowerCase().includes(mSearch)
+          );
+        });
         content = `
           <div class="space-y-3">
             ${lowStockProducts.length > 0 ? `
@@ -5805,7 +5912,23 @@
               </button>
             </form>
 
-            ${(store.products || []).map(p => {
+            <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center gap-2">
+              <input
+                id="m-prod-search-input"
+                type="text"
+                value="${esc(state.merchantProductSearch || '')}"
+                oninput="handleMerchantProductSearch(this.value)"
+                placeholder="🔍 Buscar produto pelo nome ou setor..."
+                class="flex-1 px-3 py-2 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand"
+              />
+              ${state.merchantProductSearch ? `
+                <button type="button" onclick="handleMerchantProductSearch('')" class="px-2.5 py-2 rounded-xl bg-surface text-xs font-extrabold text-gray-500">✕</button>
+              ` : ''}
+            </div>
+
+            ${filteredMerchantProducts.length === 0
+              ? `<div class="bg-white rounded-2xl p-5 text-center border border-gray-200 text-xs text-gray-500">${mSearch ? 'Nenhum produto encontrado com essa busca.' : 'Nenhum produto cadastrado ainda.'}</div>`
+              : filteredMerchantProducts.map(p => {
               const stVal = p.stock ?? 12;
               const minVal = p.minStock ?? 3;
               const low = !p.is_marmitex && stVal <= minVal;
@@ -6062,7 +6185,7 @@
           <form onsubmit="saveMerchantAcceptedPayments(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-2.5">
             <div>
               <div class="text-xs font-black text-graphite">Formas de Pagamento Aceitas na Loja</div>
-              <p class="text-[11px] text-gray-500 mt-0.5">Marque apenas o que sua loja aceita. O cliente paga direto para você (taxa zero no NaPorta).</p>
+              <p class="text-[11px] text-gray-500 mt-0.5">Marque apenas o que sua loja aceita. O cliente paga direto para você (taxa zero no Compra Aí).</p>
             </div>
             <label class="flex items-center justify-between gap-2 bg-surface rounded-xl px-3 py-2 cursor-pointer">
               <span class="text-xs font-bold text-graphite">Pix (direto / maquininha)</span>
@@ -6123,7 +6246,7 @@
               <div class="text-xs font-black text-graphite">Cupom de Desconto e Notificação</div>
               <p class="text-[11px] text-gray-500 mt-0.5">O cliente digita o código na sacola ou checkout.</p>
             </div>
-            <input id="pr-code" required value="${esc(promo.code)}" placeholder="Código do cupom (ex: NAPORTA15)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-extrabold uppercase outline-none focus:border-brand" />
+            <input id="pr-code" required value="${esc(promo.code)}" placeholder="Código do cupom (ex: COMPRAAI15)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-extrabold uppercase outline-none focus:border-brand" />
             <div class="grid grid-cols-2 gap-2">
               <select id="pr-type" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
                 <option value="percent" ${(promo.discountType || 'percent') === 'percent' ? 'selected' : ''}>Percentual (% OFF)</option>
@@ -6342,7 +6465,7 @@
           <form onsubmit="saveMerchantStoreProfile(event, '${store.id}')" class="bg-white rounded-2xl p-4 border border-gray-200 space-y-3.5">
             <div>
               <div class="text-xs font-black text-graphite">Capa e Descrição da Loja</div>
-              <p class="text-[11px] text-gray-500 mt-0.5">Personalize a foto principal e o subtítulo exibidos na vitrine do NaPorta.</p>
+              <p class="text-[11px] text-gray-500 mt-0.5">Personalize a foto principal e o subtítulo exibidos na vitrine do Compra Aí.</p>
             </div>
 
             <div class="relative h-28 rounded-2xl overflow-hidden bg-graphite border border-gray-200">
@@ -6465,6 +6588,7 @@
               </div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
+              <button type="button" onclick="toggleDarkMode()" title="Alternar Modo Noturno" class="px-2 py-1.5 rounded-xl bg-surface text-graphite text-[10px] font-extrabold">${state.darkMode ? '☀️' : '🌙'}</button>
               <button type="button" onclick="copyStoreShareLink('${store.id}')" title="Copiar link direto para Instagram e WhatsApp" class="px-2 py-1.5 rounded-xl bg-surface hover:bg-gray-200 text-graphite text-[10px] font-extrabold">🔗 Link</button>
               <button type="button" onclick="openMerchantPrintSettingsModal()" title="Configurar impressão de comandas" class="px-2 py-1.5 rounded-xl text-[10px] font-extrabold ${
                 state.printMode !== 'manual' ? 'bg-red-50 text-brand border border-brand/25' : 'bg-surface text-gray-500'
@@ -7073,7 +7197,7 @@
         } catch (e) {}
       }
 
-      triggerSystemOrBarNotification(`${store.name} • Cupom ${code}`, `${discountLabel} — use o código ${code} no NaPorta!`);
+      triggerSystemOrBarNotification(`${store.name} • Cupom ${code}`, `${discountLabel} — use o código ${code} no Compra Aí!`);
       renderView();
     }
 
@@ -7486,7 +7610,7 @@
       const autoMessages = {
         preparing: { title: `Pedido ${o.code} aceito!`, chat: `Pedido aceito! A ${o.storeName} já está preparando o seu pedido.` },
         delivering: { title: `Pedido ${o.code} saiu para entrega!`, chat: `Seu pedido saiu para entrega! Em breve o entregador chegará ao seu endereço.` },
-        completed: { title: `Pedido ${o.code} entregue!`, chat: `Pedido entregue! Obrigado por pedir na ${o.storeName} pelo NaPorta. Este chat foi encerrado.` }
+        completed: { title: `Pedido ${o.code} entregue!`, chat: `Pedido entregue! Obrigado por pedir na ${o.storeName} pelo Compra Aí. Este chat foi encerrado.` }
       };
       const msgInfo = autoMessages[nextStatus];
 
@@ -7612,7 +7736,7 @@
               <p class="text-[11px] text-gray-500 mt-0.5">Salva no Supabase e libera o login exclusivo pelo e-mail do parceiro.</p>
             </div>
             <input id="adm-st-name" required placeholder="Nome da loja (ex: Açaí do Cerrado)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
-            <input id="adm-st-email" type="email" required placeholder="E-mail exclusivo do parceiro (ex: acai@naporta.com.br)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
+            <input id="adm-st-email" type="email" required placeholder="E-mail exclusivo do parceiro (ex: acai@compraaidelivery.com.br)" class="w-full px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs outline-none focus:bg-white focus:border-brand" />
             ${renderAdminCityField('adm-st-city', 'adm-st-city-custom', state.city)}
             <div class="grid grid-cols-2 gap-2">
               <select id="adm-st-cat" class="px-3 py-2.5 rounded-xl bg-surface border border-gray-200 text-xs font-bold text-graphite outline-none focus:border-brand">
@@ -7684,7 +7808,7 @@
         <div class="p-3.5 space-y-3.5">
           <div class="bg-white rounded-2xl p-3 border border-gray-200 flex items-center justify-between gap-2">
             <div>
-              <div class="text-xs font-black text-graphite">Super Admin • NaPorta</div>
+              <div class="text-xs font-black text-graphite">Super Admin • Compra Aí</div>
               <div class="text-[10px] text-gray-500">${esc(state.adminEmail)}</div>
             </div>
             <button type="button" onclick="logoutAdminPanel()" class="px-2.5 py-1.5 rounded-xl bg-surface text-gray-600 text-[10px] font-bold">Bloquear</button>
@@ -7780,7 +7904,7 @@
       const pix_key = (document.getElementById('adm-st-pix')?.value || '').trim();
       const whatsapp = (document.getElementById('adm-st-whatsapp')?.value || '').trim();
       const image_url = (document.getElementById('adm-st-img')?.value || '').trim() ||
-        `https://placehold.co/600x400/EA1D2C/FFFFFF?text=${encodeURIComponent(name.slice(0, 16))}`;
+        `https://placehold.co/600x400/D9383A/FFFFFF?text=${encodeURIComponent(name.slice(0, 16))}`;
 
       if (!name || !partner_email) return;
 
@@ -7990,6 +8114,7 @@
       persistLocalState();
       if (supabaseClient && isUuid(s.id)) {
         try {
+          await ensureFreshAuthSession();
           const { error } = await supabaseClient.from('stores').update({
             name: s.name,
             subtitle: s.subtitle,
@@ -7998,19 +8123,26 @@
             credit_account: s.credit_account
           }).eq('id', s.id);
           if (error) {
-            await supabaseClient.from('stores').update({
+            const retry = await supabaseClient.from('stores').update({
               name: s.name,
               subtitle: s.subtitle,
               city: s.city,
               image_url: s.image_url
             }).eq('id', s.id);
+            if (retry.error) {
+              showToast('Erro ao salvar no Supabase: ' + (retry.error.message || 'verifique RLS'));
+              return;
+            }
           }
-        } catch (e) {}
+        } catch (e) {
+          showToast('Falha de conexão ao salvar alterações da loja.');
+          return;
+        }
       }
 
       closeModal();
       renderView();
-      showToast(`Loja "${s.name}" atualizada!`);
+      showToast(`Loja "${s.name}" (${s.city}) atualizada!`);
     }
 
     async function toggleAdminApprove(storeId) {
@@ -8404,7 +8536,7 @@
         <div class="bg-white text-graphite space-y-3 text-xs">
           <div class="text-center border-b-2 border-dashed border-gray-800 pb-2.5 space-y-0.5">
             <div class="text-sm font-black uppercase tracking-wide">${esc(store.name)}</div>
-            <div class="text-[10px] font-extrabold uppercase tracking-wider text-brand">Extrato Detalhado da Caderneta • NaPorta</div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-brand">Extrato Detalhado da Caderneta • Compra Aí</div>
             ${filterCustomerName ? `<div class="text-xs font-black mt-1">Cliente: ${esc(filterCustomerName)}</div>` : `<div class="text-[11px] font-bold">Resumo Geral de Clientes</div>`}
             <div class="text-[10px] text-gray-500">Ciclo: ${cycle.start.toLocaleDateString('pt-BR')} até ${cycle.end.toLocaleDateString('pt-BR')}</div>
             <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
@@ -8429,7 +8561,7 @@
           </div>
 
           <div class="text-center text-[10px] text-gray-500 pt-1">
-            Extrato gerado pelo NaPorta Delivery
+            Extrato gerado pelo Compra Aí Delivery
           </div>
         </div>
       `;
@@ -8577,7 +8709,7 @@
       return `
         <div class="bg-white text-graphite space-y-3 text-xs">
           <div class="text-center border-b-2 border-dashed border-gray-800 pb-2.5 space-y-0.5">
-            <div class="text-sm font-black uppercase tracking-wide">Minha Caderneta • NaPorta</div>
+            <div class="text-sm font-black uppercase tracking-wide">Minha Caderneta • Compra Aí</div>
             <div class="text-xs font-black mt-0.5">${esc(clientName)}</div>
             <div class="text-[10px] text-gray-500">Últimos 30 dias: ${start30.toLocaleDateString('pt-BR')} até ${now.toLocaleDateString('pt-BR')}</div>
             <div class="text-[10px] text-gray-500">Emitido em ${nowStr}</div>
@@ -8597,7 +8729,7 @@
           </div>
 
           <div class="text-center text-[10px] text-gray-500 pt-1">
-            Extrato gerado pelo NaPorta Delivery
+            Extrato gerado pelo Compra Aí Delivery
           </div>
         </div>
       `;
@@ -8658,7 +8790,7 @@
       if (orders.length === 0) return;
       const openSum = orders.filter(o => !o.creditPaid).reduce((s, o) => s + Number(o.total || 0), 0);
       const lines = [
-        `=== MINHA CADERNETA (30 DIAS) • NAPORTA ===`,
+        `=== MINHA CADERNETA (30 DIAS) • COMPRA AÍ ===`,
         ...orders.map(o => {
           const dStr = new Date(o.createdAt || Date.now()).toLocaleDateString('pt-BR');
           const itemsStr = (o.items || []).map(i => `${i.qty}x ${i.name}`).join(', ');
@@ -8898,7 +9030,7 @@
         return;
       }
       const fullPhone = digits.startsWith('55') ? digits : `55${digits}`;
-      const text = encodeURIComponent(`Olá! Aqui é da ${o.storeName} sobre o seu pedido ${o.code} no NaPorta.`);
+      const text = encodeURIComponent(`Olá! Aqui é da ${o.storeName} sobre o seu pedido ${o.code} no Compra Aí.`);
       window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank', 'noopener,noreferrer');
     }
 
