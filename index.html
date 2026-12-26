@@ -245,6 +245,42 @@
       }
     };
   </script>
+
+  <!-- OneSignal Web Push SDK v16 -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function(OneSignal) {
+      await OneSignal.init({
+        appId: "f4dbb647-a22e-4f39-826d-ef88b64beadf",
+        safari_web_id: "web.onesignal.auto.4229-a7f3-529d-e8f8b84cca1f",
+        notifyButton: { enable: false },
+        allowLocalhostAsSecureOrigin: true
+      });
+      window.__compraAiOneSignalReady = true;
+      if (window.state && state.user && state.user.id) {
+        try { await OneSignal.login(String(state.user.id)); } catch (e) {}
+      }
+    });
+    window.compraAiSyncOneSignalUser = async function(userId) {
+      if (!userId) return;
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        try { await OneSignal.login(String(userId)); } catch (e) {}
+      });
+    };
+    window.compraAiRequestPushPermission = async function() {
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          if (OneSignal.Notifications && !OneSignal.Notifications.permission) {
+            await OneSignal.Notifications.requestPermission();
+          }
+        } catch (e) {}
+      });
+    };
+  </script>
+
 </head>
 <body class="min-h-screen sm:py-3">
 
@@ -433,7 +469,7 @@
 
         if (session?.access_token) {
           try { supabaseClient.realtime.setAuth(session.access_token); } catch (e) {}
-          if (state.mode === 'customer' && session.user) {
+          if (state.mode === 'customer' && session.user) { try { window.compraAiSyncOneSignalUser?.(session.user.id); } catch(e) {}
             const metaName = session.user.user_metadata?.full_name || session.user.user_metadata?.name;
             state.user = {
               id: session.user.id,
