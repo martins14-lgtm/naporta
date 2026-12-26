@@ -269,14 +269,36 @@
         try { await OneSignal.login(String(userId)); } catch (e) {}
       });
     };
-    window.compraAiRequestPushPermission = async function() {
+    window.compraAiLogoutOneSignal = async function() {
+      window.OneSignalDeferred = window.OneSignalDeferred || [];
+      OneSignalDeferred.push(async function(OneSignal) {
+        try { await OneSignal.logout(); } catch (e) {}
+      });
+    };
+    window.compraAiRequestPushPermission = async function(manual = false) {
       window.OneSignalDeferred = window.OneSignalDeferred || [];
       OneSignalDeferred.push(async function(OneSignal) {
         try {
-          if (OneSignal.Notifications && !OneSignal.Notifications.permission) {
-            await OneSignal.Notifications.requestPermission();
+          if (!OneSignal.Notifications) return;
+          if (OneSignal.Notifications.permission) {
+            if (manual && typeof showToast === 'function') {
+              showToast('As notificações já estão ativadas neste aparelho!');
+            }
+            return;
           }
-        } catch (e) {}
+          await OneSignal.Notifications.requestPermission();
+          if (manual && typeof showToast === 'function') {
+            if (OneSignal.Notifications.permission) {
+              showToast('Notificações ativadas com sucesso!');
+            } else {
+              showToast('Permissão não concedida. Ative nas configurações do navegador.');
+            }
+          }
+        } catch (e) {
+          if (manual && typeof showToast === 'function') {
+            showToast('Não foi possível solicitar permissão agora.');
+          }
+        }
       });
     };
   </script>
@@ -411,6 +433,7 @@
     const SUPABASE_KEY = 'sb_publishable__czavxlWeh35til0ETvyKQ_SRhnoDyF';
     const AGORA_APP_ID = 'bcf2951fc4f0490587257e105f07c14b';
     const AGORA_TOKEN_ENDPOINT = `${SUPABASE_URL}/functions/v1/agora-token`;
+    const SEND_PUSH_ENDPOINT = `${SUPABASE_URL}/functions/v1/send-push`;
     const MAX_RECENT_ORDERS = 4;
     const STORAGE_BUCKET = 'naporta-media';
     const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.naporta.app';
@@ -943,6 +966,28 @@
           setTimeout(() => bar.remove(), 260);
         }, 4200);
       }
+    }
+
+    async function sendRemotePushNotification(externalId, title, message, url = 'https://compraaidelivery.com.br') {
+      if (!externalId || !title || !message) return;
+      try {
+        const sess = await ensureFreshAuthSession();
+        const headers = {
+          'Content-Type': 'application/json',
+          'apikey': SUPABASE_KEY
+        };
+        if (sess?.access_token) headers['Authorization'] = `Bearer ${sess.access_token}`;
+        fetch(SEND_PUSH_ENDPOINT, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            external_id: String(externalId),
+            title: String(title),
+            message: String(message),
+            url: String(url || 'https://compraaidelivery.com.br')
+          })
+        }).catch(() => {});
+      } catch (e) {}
     }
 
     function safeHttpUrl(url, fallback = '') {
@@ -4038,6 +4083,10 @@
               <span class="text-xs font-bold text-graphite">Alterar cidade</span>
               <span class="text-[11px] font-bold text-brand">${esc(state.city)}</span>
             </button>
+            <button type="button" onclick="window.compraAiRequestPushPermission?.(true)" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
+              <span class="text-xs font-bold text-graphite">🔔 Ativar notificações de pedidos</span>
+              <span class="text-xs text-brand font-bold">›</span>
+            </button>
             ${!isIOS() ? `
               <button type="button" onclick="openPlayStoreRating()" class="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-gray-50">
                 <span class="text-xs font-bold text-graphite">★ Avaliar o Compra Aí na Play Store</span>
@@ -4071,6 +4120,7 @@
 
     async function logoutAccount() {
       if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch (e) {} }
+      try { window.compraAiLogoutOneSignal?.(); } catch (e) {}
       state.user = null;
       state.otpStep = 'email';
       state.orders = [];
@@ -5253,6 +5303,11 @@
       state.checkout.noChange = false;
       persistLocalState();
       checkAndNotifyNewMerchantOrders();
+      sendRemotePushNotification(
+        'store_' + store.id,
+        `Novo pedido ${finalCode}!`,
+        `${formatBRL(finalServerTotal)} • ${paymentLabel} (${resolvedCustomerName})`
+      );
       updateCartBadge();
       openOrderSuccessModal(newOrder);
       } catch (e) {
@@ -5297,6 +5352,9 @@
       if (order.pixCode) {
         setTimeout(() => drawLocalQRCode('order-pix-canvas', order.pixCode), 40);
       }
+      setTimeout(() => {
+        try { window.compraAiRequestPushPermission?.(false); } catch (e) {}
+      }, 650);
     }
 
     // =========================================================================
@@ -5757,6 +5815,16 @@
       };
 
       sendCallSignal('call_ring', ringPayload);
+      const pushTargetId = fromRole === 'customer'
+        ? (order?.storeId ? 'store_' + order.storeId : '')
+        : (order?.userId ? String(order.userId) : '');
+      if (pushTargetId) {
+        sendRemotePushNotification(
+          pushTargetId,
+          `📞 Chamada de voz • ${fromName}`,
+          `Pedido ${order?.code || ''} — toque para abrir o Compra Aí e atender.`
+        );
+      }
       if (state.callRingRetryTimer) clearInterval(state.callRingRetryTimer);
       state.callRingRetryTimer = setInterval(() => {
         if (!state.callConnected && state.activeCallOrderId === orderId) {
@@ -6724,6 +6792,7 @@
       state.merchantTab = 'orders';
       persistLocalState();
       setupCallSignalingChannel();
+      try { window.compraAiSyncOneSignalUser?.('store_' + matchedStore.id); window.compraAiRequestPushPermission?.(false); } catch (e) {}
       renderApp();
       showToast(`Bem-vindo, ${matchedStore.name}!`);
 
@@ -7136,6 +7205,7 @@
 
     async function logoutMerchantPanel() {
       if (supabaseClient) { try { await supabaseClient.auth.signOut(); } catch (e) {} }
+      try { window.compraAiLogoutOneSignal?.(); } catch (e) {}
       state.merchantAuthenticated = false;
       state.merchantStoreId = null;
       state.merchantOrdersInitialized = false;
@@ -7210,6 +7280,9 @@
       o.messages = o.messages || [];
       o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: chatText, created_at: new Date().toISOString() });
       triggerSystemOrBarNotification(`Pedido ${o.code} cancelado`, `Motivo: ${reason}`);
+      if (o.userId) {
+        sendRemotePushNotification(o.userId, `Pedido ${o.code} cancelado`, `${o.storeName}: ${reason}`);
+      }
       persistLocalState();
       closeModal();
       renderView();
@@ -7681,6 +7754,9 @@
         o.messages = o.messages || [];
         o.messages.push({ id: 'm-' + Date.now(), sender: 'merchant', content: msgInfo.chat, created_at: new Date().toISOString() });
         triggerSystemOrBarNotification(msgInfo.title, msgInfo.chat);
+        if (o.userId) {
+          sendRemotePushNotification(o.userId, msgInfo.title, msgInfo.chat);
+        }
       }
 
       persistLocalState();
