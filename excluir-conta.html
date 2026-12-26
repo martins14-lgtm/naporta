@@ -2,338 +2,147 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#EA1D2C" />
-  <title>Excluir Conta e Dados • NaPorta</title>
-  <meta name="description" content="Solicite a exclusão permanente da sua conta e dados pessoais do aplicativo NaPorta Delivery." />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23EA1D2C'/%3E%3Cpath d='M18 50V26a14 14 0 0 1 28 0v24' fill='none' stroke='%23FFFFFF' stroke-width='5.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cline x1='13' y1='50' x2='51' y2='50' stroke='%23FFFFFF' stroke-width='5' stroke-linecap='round'/%3E%3Ccircle cx='39' cy='35' r='3.5' fill='%23FFFFFF'/%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#D9383A" />
+  <title>Excluir Conta e Dados • Compra Aí</title>
+  <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
   <style>
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 20px 14px 40px;
-      background-color: #F5F5F7;
-      color: #1F2937;
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      line-height: 1.5;
+      background: #F7F8FA;
+      color: #1F2937;
+      line-height: 1.6;
     }
-    .container {
-      max-width: 640px;
-      margin: 0 auto;
-      background: #FFFFFF;
-      border: 1px solid #E5E7EB;
-      border-radius: 24px;
-      padding: 24px 20px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    header {
+      background: #D9383A;
+      color: #FFFFFF;
+      padding: 20px 16px;
+      text-align: center;
     }
-    .header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-    .logo-box {
-      width: 48px;
-      height: 48px;
+    header img {
+      width: 52px;
+      height: 52px;
       border-radius: 14px;
-      background: #EA1D2C;
-      color: #FFFFFF;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .header h1 {
-      margin: 0;
-      font-size: 19px;
-      font-weight: 900;
-      color: #111827;
-      line-height: 1.25;
-    }
-    .header p {
-      margin: 2px 0 0;
-      font-size: 12px;
-      font-weight: 600;
-      color: #6B7280;
-    }
-    .intro {
-      font-size: 13.5px;
-      color: #374151;
-      margin: 0 0 18px;
-    }
-    .card {
-      background: #F9FAFB;
-      border: 1px solid #E5E7EB;
-      border-radius: 18px;
-      padding: 18px 16px;
-      margin-bottom: 14px;
-    }
-    .card:last-of-type {
-      margin-bottom: 0;
-    }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 15px;
-      font-weight: 800;
-      color: #111827;
-    }
-    .card ol {
-      margin: 0;
-      padding-left: 20px;
-      font-size: 13px;
-      color: #374151;
-    }
-    .card ol li {
-      margin-bottom: 6px;
-    }
-    .card ol li:last-child {
-      margin-bottom: 0;
-    }
-    .card a {
-      color: #EA1D2C;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .card a:hover {
-      text-decoration: underline;
-    }
-    .field {
-      margin-bottom: 12px;
-    }
-    .field label {
-      display: block;
-      font-size: 12px;
-      font-weight: 700;
-      color: #374151;
-      margin-bottom: 5px;
-    }
-    .field input {
-      width: 100%;
-      padding: 11px 13px;
-      border-radius: 12px;
-      border: 1px solid #D1D5DB;
       background: #FFFFFF;
-      font-family: inherit;
-      font-size: 13px;
-      color: #1F2937;
-      outline: none;
-      transition: border-color 0.15s;
-    }
-    .field input:focus {
-      border-color: #EA1D2C;
-    }
-    .btn-primary {
-      width: 100%;
-      padding: 13px 16px;
-      border: none;
-      border-radius: 12px;
-      background: #EA1D2C;
-      color: #FFFFFF;
-      font-family: inherit;
-      font-size: 13.5px;
-      font-weight: 800;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .btn-primary:hover {
-      background: #C81422;
-    }
-    .btn-secondary {
-      width: 100%;
-      margin-top: 8px;
-      padding: 11px 14px;
-      border: 1px solid #D1D5DB;
-      border-radius: 12px;
-      background: #FFFFFF;
-      color: #1F2937;
-      font-family: inherit;
-      font-size: 12.5px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .btn-secondary:hover {
-      background: #F3F4F6;
-    }
-    .card ul {
-      margin: 0;
-      padding-left: 18px;
-      font-size: 13px;
-      color: #374151;
-    }
-    .card ul li {
+      object-fit: cover;
       margin-bottom: 8px;
     }
-    .card ul li:last-child {
-      margin-bottom: 0;
+    header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
     }
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: #1F2937;
+    header p {
+      margin: 4px 0 0;
+      font-size: 13px;
+      opacity: 0.9;
+    }
+    main {
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px 40px;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 1px solid #E5E7EB;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+    }
+    h2 {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 20px 0 8px;
+      color: #111827;
+    }
+    h2:first-child { margin-top: 0; }
+    p, li {
+      font-size: 14px;
+      color: #4B5563;
+      margin: 0 0 10px;
+    }
+    ul, ol {
+      padding-left: 20px;
+      margin: 0 0 12px;
+    }
+    .btn {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 12px 20px;
+      background: #D9383A;
       color: #FFFFFF;
-      padding: 10px 18px;
-      border-radius: 999px;
-      font-size: 12.5px;
-      font-weight: 700;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
-      z-index: 50;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 14px;
+      border-radius: 12px;
     }
-    .toast.show {
-      opacity: 1;
+    .btn:hover { background: #B8282A; }
+    .box {
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin: 16px 0;
     }
-    .footer-links {
-      margin-top: 16px;
+    footer {
       text-align: center;
       font-size: 12px;
       color: #6B7280;
+      margin-top: 24px;
     }
-    .footer-links a {
-      color: #EA1D2C;
-      font-weight: 700;
+    footer a {
+      color: #D9383A;
       text-decoration: none;
+      font-weight: 700;
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <div class="header">
-      <div class="logo-box" aria-hidden="true">
-        <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
-          <path d="M18 50V26a14 14 0 0 1 28 0v24" stroke="#FFFFFF" stroke-width="5.8" stroke-linecap="round" stroke-linejoin="round"/>
-          <line x1="13" y1="50" x2="51" y2="50" stroke="#FFFFFF" stroke-width="5.2" stroke-linecap="round"/>
-          <circle cx="39" cy="35" r="3.6" fill="#FFFFFF"/>
-        </svg>
-      </div>
-      <div>
-        <h1>Exclusão de Conta e Dados • NaPorta</h1>
-        <p>appnaporta.com.br • Atendimento ao titular de dados (LGPD)</p>
-      </div>
+  <header>
+    <img src="icon-192.png" alt="Compra Aí" />
+    <h1>Excluir Conta e Dados</h1>
+    <p>Compra Aí • Delivery Local</p>
+  </header>
+  <main>
+    <div class="card">
+      
+<h2>Como excluir sua conta e seus dados no Compra Aí</h2>
+<p>Em conformidade com a LGPD e as políticas do Google Play e da App Store, você pode excluir sua conta e todos os seus dados pessoais de forma definitiva a qualquer momento.</p>
+
+<div class="box">
+  <strong>Opção 1 — Exclusão imediata pelo aplicativo (recomendado):</strong>
+  <ol style="margin-top:8px;">
+    <li>Abra o aplicativo <strong>Compra Aí</strong> e faça login na sua conta.</li>
+    <li>Toque na aba <strong>Perfil</strong> no menu inferior.</li>
+    <li>Toque em <strong>Excluir minha conta e dados</strong> e confirme.</li>
+  </ol>
+</div>
+
+<h2>Opção 2 — Solicitação por e-mail</h2>
+<p>Caso não consiga acessar o aplicativo, envie um e-mail para <strong>compraaideliveryoficial@gmail.com</strong> com o assunto <em>"Exclusão de conta Compra Aí"</em> informando o e-mail cadastrado. A exclusão será processada em até 5 dias úteis.</p>
+
+<h2>Quais dados são excluídos</h2>
+<ul>
+  <li>Conta de autenticação (e-mail e credenciais).</li>
+  <li>Nome, telefone e endereços salvos.</li>
+  <li>Histórico de pedidos e dados armazenados localmente no dispositivo.</li>
+</ul>
+
+      <a class="btn" href="/">Voltar para o Compra Aí</a>
     </div>
-
-    <p class="intro">
-      Você pode excluir permanentemente sua conta do aplicativo <strong>NaPorta</strong> e os dados pessoais associados diretamente pelo aplicativo ou solicitando por esta página, caso já tenha desinstalado o app.
-    </p>
-
-    <section class="card">
-      <h2>1. Exclusão imediata pelo aplicativo (recomendado)</h2>
-      <ol>
-        <li>Abra o aplicativo <strong>NaPorta</strong> (ou acesse <a href="https://appnaporta.com.br/">appnaporta.com.br</a>) e entre na sua conta.</li>
-        <li>Toque na aba <strong>Perfil</strong> no menu inferior.</li>
-        <li>Toque em <strong>Excluir minha conta e dados</strong>.</li>
-        <li>Toque em <strong>Confirmar exclusão</strong> para apagar sua conta imediatamente.</li>
-      </ol>
-    </section>
-
-    <section class="card">
-      <h2>2. Solicitar exclusão fora do aplicativo</h2>
-      <form onsubmit="requestDeletionByEmail(event)">
-        <div class="field">
-          <label for="del-email">E-mail cadastrado no NaPorta</label>
-          <input id="del-email" type="email" required placeholder="seuemail@exemplo.com" />
-        </div>
-        <div class="field">
-          <label for="del-note">Observação (opcional)</label>
-          <input id="del-note" type="text" maxlength="200" placeholder="Ex: Solicito exclusão definitiva da minha conta" />
-        </div>
-        <button type="submit" class="btn-primary">Solicitar exclusão por e-mail</button>
-        <button type="button" class="btn-secondary" onclick="copySupportEmail()">
-          Copiar e-mail de suporte: naporta01@gmail.com
-        </button>
-      </form>
-    </section>
-
-    <section class="card">
-      <h2>3. Quais dados são excluídos e prazo</h2>
-      <ul>
-        <li>
-          <strong>Dados excluídos permanentemente:</strong> conta de autenticação (login por e-mail ou Google), nome, endereço de e-mail, número de telefone, endereços de entrega salvos e preferências locais do aplicativo.
-        </li>
-        <li>
-          <strong>Dados que podem ser mantidos temporariamente:</strong> registros básicos de pedidos já concluídos com estabelecimentos parceiros podem ser mantidos apenas de forma restrita quando necessários para cumprimento de obrigação legal, fiscal ou prevenção a fraudes, pelo prazo exigido em lei.
-        </li>
-        <li>
-          <strong>Prazo de atendimento:</strong> solicitações enviadas para <strong>naporta01@gmail.com</strong> são processadas em até 7 dias úteis, com confirmação de exclusão para o e-mail do solicitante.
-        </li>
-      </ul>
-    </section>
-
-    <div class="footer-links">
-      <a href="https://appnaporta.com.br/">Voltar ao NaPorta</a> •
-      <a href="https://appnaporta.com.br/privacidade.html">Política de Privacidade</a>
-    </div>
+    <footer>
+      <p>Compra Aí • <a href="https://compraaidelivery.com.br">compraaidelivery.com.br</a></p>
+      <p>
+        <a href="/privacidade.html">Privacidade</a> •
+        <a href="/termos.html">Termos de Uso</a> •
+        <a href="/excluir-conta.html">Excluir Conta</a>
+      </p>
+    </footer>
   </main>
-
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-  <script>
-    const SUPPORT_EMAIL = 'naporta01@gmail.com';
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      if (!el) return;
-      el.textContent = msg;
-      el.classList.add('show');
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
-    }
-
-    function requestDeletionByEmail(ev) {
-      ev.preventDefault();
-      const email = (document.getElementById('del-email')?.value || '').trim();
-      const note = (document.getElementById('del-note')?.value || '').trim();
-      if (!email) return;
-
-      const subject = encodeURIComponent('Solicitação de Exclusão de Conta e Dados • NaPorta');
-      const bodyLines = [
-        'Olá, equipe NaPorta.',
-        '',
-        'Solicito a exclusão permanente da minha conta e dos meus dados pessoais vinculados ao cadastro abaixo:',
-        `E-mail da conta: ${email}`,
-        note ? `Observação: ${note}` : '',
-        '',
-        'Aguardo confirmação.'
-      ].filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''));
-
-      const mailtoUrl = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${encodeURIComponent(bodyLines.join('
-'))}`;
-      window.location.href = mailtoUrl;
-    }
-
-    function copySupportEmail() {
-      if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(SUPPORT_EMAIL)
-          .then(() => showToast('E-mail naporta01@gmail.com copiado!'))
-          .catch(() => fallbackCopy(SUPPORT_EMAIL));
-      } else {
-        fallbackCopy(SUPPORT_EMAIL);
-      }
-    }
-
-    function fallbackCopy(text) {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.top = '-9999px';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('E-mail naporta01@gmail.com copiado!');
-      } catch (e) {
-        showToast('E-mail de suporte: naporta01@gmail.com');
-      }
-    }
-  </script>
 </body>
 </html>
