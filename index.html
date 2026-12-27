@@ -70,44 +70,41 @@
     .anim-fade { animation: fadeUp 0.18s ease-out both; }
     .anim-sheet { animation: slideUpSheet 0.22s ease-out both; }
     .anim-ring { animation: pulseRing 1.8s ease-out infinite; }
-    @keyframes splashLogoSpring {
-      0% { opacity: 0; transform: scale(0.45) rotate(-8deg); }
-      65% { opacity: 1; transform: scale(1.08) rotate(2deg); }
-      100% { opacity: 1; transform: scale(1) rotate(0deg); }
+    @keyframes splashLogoEnter {
+      0% { opacity: 0; transform: translateY(14px) scale(0.82); }
+      70% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
     }
-    @keyframes splashRipple {
-      0% { transform: scale(0.85); opacity: 0.55; }
-      100% { transform: scale(2.15); opacity: 0; }
+    @keyframes splashPulseSoft {
+      0% { transform: scale(0.92); opacity: 0.45; }
+      100% { transform: scale(1.65); opacity: 0; }
     }
     @keyframes splashTextReveal {
-      0% { opacity: 0; transform: translateY(16px); }
+      0% { opacity: 0; transform: translateY(10px); }
       100% { opacity: 1; transform: translateY(0); }
     }
-    @keyframes splashSheen {
-      0% { transform: translateX(-140%) skewX(-22deg); }
-      100% { transform: translateX(240%) skewX(-22deg); }
+    @keyframes splashBarSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(250%); }
     }
     #app-splash {
-      background: radial-gradient(circle at 50% 42%, #E84547 0%, #D9383A 52%, #AD2224 100%);
-      transition: opacity 0.45s cubic-bezier(0.4, 0, 0.2, 1), transform 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+      background: #FFFFFF;
+      transition: opacity 0.42s cubic-bezier(0.4, 0, 0.2, 1), transform 0.42s cubic-bezier(0.4, 0, 0.2, 1);
     }
     #app-splash.splash-exit {
       opacity: 0;
-      transform: scale(1.08);
+      transform: scale(1.03);
       pointer-events: none;
     }
-    .anim-splash-logo { animation: splashLogoSpring 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-    .anim-splash-ripple-1 { animation: splashRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.15s infinite; }
-    .anim-splash-ripple-2 { animation: splashRipple 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.55s infinite; }
-    .anim-splash-title { animation: splashTextReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both; }
-    .anim-splash-sub { animation: splashTextReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.42s both; }
-    .anim-splash-sheen {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.48), transparent);
-      animation: splashSheen 0.9s ease-in-out 0.35s both;
-      pointer-events: none;
-    }
+    .anim-splash-logo { animation: splashLogoEnter 0.58s cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .anim-splash-ring { animation: splashPulseSoft 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.2s infinite; }
+    .anim-splash-title { animation: splashTextReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both; }
+    .anim-splash-sub { animation: splashTextReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) 0.32s both; }
+    .anim-splash-bar { animation: splashBarSlide 1.05s ease-in-out infinite; }
+    html.dark #app-splash { background: #0F1115; }
+    html.dark #app-splash .splash-title-main { color: #F3F4F6; }
+    html.dark #app-splash .splash-sub-text { color: #9CA3AF; }
+    html.dark #app-splash .splash-bar-track { background: #232732; }
 
     @media print {
       body { background: #FFFFFF !important; padding: 0 !important; margin: 0 !important; }
@@ -236,12 +233,12 @@
       img.dataset.step = String(step + 1);
       const file = size === 512 ? 'icon-512.png' : 'icon-192.png';
       if (step === 0) {
-        img.src = 'https://martins14-lgtm.github.io/naporta/' + file;
+        img.src = 'https://compraaidelivery.com.br/' + file + '?v=2';
       } else if (step === 1) {
-        img.src = 'https://appnaporta.com.br/' + file;
+        img.src = 'https://martins14-lgtm.github.io/naporta/' + file + '?v=2';
       } else {
         img.onerror = null;
-        img.src = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%23D9383A%27%2F%3E%3Cpath%20d%3D%27M18%2024h28l-2.5%2024a4%204%200%200%201-4%203.6h-15a4%204%200%200%201-4-3.6L18%2024z%27%20fill%3D%27none%27%20stroke%3D%27%23FFFFFF%27%20stroke-width%3D%274.2%27%20stroke-linejoin%3D%27round%27%2F%3E%3Cpath%20d%3D%27M24%2024v-4a8%208%200%200%201%2016%200v4%27%20fill%3D%27none%27%20stroke%3D%27%23FFFFFF%27%20stroke-width%3D%274.2%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E";
+        img.src = "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2716%27%20fill%3D%27%23D9383A%27%2F%3E%3Cpath%20d%3D%27M24%2024v-4a8%208%200%200%201%2016%200v4%27%20fill%3D%27none%27%20stroke%3D%27%23FFFFFF%27%20stroke-width%3D%274%27%20stroke-linecap%3D%27round%27%2F%3E%3Crect%20x%3D%2716%27%20y%3D%2722%27%20width%3D%2732%27%20height%3D%2728%27%20rx%3D%275%27%20fill%3D%27%23FFFFFF%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2743%27%20text-anchor%3D%27middle%27%20font-family%3D%27Arial%2Csans-serif%27%20font-weight%3D%27900%27%20font-size%3D%2722%27%20fill%3D%27%23D9383A%27%3EC%3C%2Ftext%3E%3C%2Fsvg%3E";
       }
     };
   </script>
@@ -307,19 +304,24 @@
 <body class="min-h-screen sm:py-3">
 
   <!-- TELA DE INICIAÇÃO (SPLASH SCREEN) -->
-  <div id="app-splash" class="fixed inset-0 z-[95] text-white flex flex-col items-center justify-center px-6 overflow-hidden">
+  <div id="app-splash" class="fixed inset-0 z-[95] flex flex-col items-center justify-center px-6 overflow-hidden">
     <div class="flex flex-col items-center gap-4 text-center">
       <div class="relative flex items-center justify-center">
-        <span class="absolute w-28 h-28 rounded-[34px] border-2 border-white/40 anim-splash-ripple-1 pointer-events-none"></span>
-        <span class="absolute w-28 h-28 rounded-[34px] border border-white/25 anim-splash-ripple-2 pointer-events-none"></span>
-        <div class="anim-splash-logo relative w-28 h-28 rounded-[32px] bg-white overflow-hidden flex items-center justify-center shadow-2xl shadow-black/30 ring-4 ring-white/20">
-          <img src="./icon-512.png" alt="Compra Aí" onerror="window.compraAiLogoFallback(this, 512)" class="w-full h-full object-cover" />
-          <div class="anim-splash-sheen"></div>
+        <span class="absolute w-24 h-24 rounded-[28px] bg-brand/25 anim-splash-ring pointer-events-none"></span>
+        <div class="anim-splash-logo relative w-24 h-24 rounded-[26px] bg-brand overflow-hidden flex items-center justify-center shadow-xl shadow-brand/25">
+          <img src="./icon-512.png?v=2" alt="Compra Aí" onerror="window.compraAiLogoFallback(this, 512)" class="w-full h-full object-cover" />
         </div>
       </div>
       <div class="space-y-1">
-        <div class="anim-splash-title text-3xl font-black tracking-tight leading-none drop-shadow-sm">Compra Aí</div>
-        <div class="anim-splash-sub text-xs font-semibold text-white/85 tracking-wide">Delivery local sem sair de casa</div>
+        <div class="anim-splash-title splash-title-main text-3xl font-black tracking-tight leading-none text-graphite">
+          Compra <span class="text-brand">Aí</span>
+        </div>
+        <div class="anim-splash-sub splash-sub-text text-xs font-semibold text-gray-500 tracking-wide">
+          Delivery local sem sair de casa
+        </div>
+      </div>
+      <div class="splash-bar-track w-28 h-1 rounded-full bg-gray-100 overflow-hidden mt-1">
+        <div class="w-12 h-full rounded-full bg-brand anim-splash-bar"></div>
       </div>
     </div>
   </div>
