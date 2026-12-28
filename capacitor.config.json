@@ -1,0 +1,30 @@
+{
+  "appId": "com.naporta.delivery",
+  "appName": "Compra Aí",
+  "webDir": "www",
+  "server": {
+    "url": "https://compraaidelivery.com.br",
+    "cleartext": false,
+    "allowNavigation": [
+      "compraaidelivery.com.br",
+      "*.compraaidelivery.com.br",
+      "ggewwnbeupvidvbohptm.supabase.co"
+    ]
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#FFFFFF"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#FFFFFF",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#D9383A"
+    }
+  }
+}

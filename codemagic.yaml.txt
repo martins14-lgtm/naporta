@@ -1,0 +1,51 @@
+workflows:
+  ios-compra-ai:
+    name: Compra Aí iOS (TestFlight)
+    max_build_duration: 60
+    integrations:
+      app_store_connect: codemagic
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.naporta.delivery
+      node: 20
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Preparar pasta webDir (www)
+        script: |
+          mkdir -p www
+          if [ -f "index.html" ]; then
+            cp index.html www/index.html
+          else
+            echo '<!doctype html><html><head><meta charset="utf-8"><title>Compra Aí</title></head><body></body></html>' > www/index.html
+          fi
+      - name: Instalar dependências
+        script: |
+          npm install
+      - name: Adicionar e sincronizar projeto iOS
+        script: |
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          fi
+          npx cap sync ios
+      - name: Atualizar número de build
+        script: |
+          cd ios/App
+          agvtool new-version -all ${BUILD_NUMBER:-1}
+          cd ../..
+      - name: Configurar assinatura de código no Xcode
+        script: |
+          xcode-project use-profiles
+      - name: Gerar arquivo .ipa assinado
+        script: |
+          xcode-project build-ipa \
+            --workspace "ios/App/App.xcworkspace" \
+            --scheme "App"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

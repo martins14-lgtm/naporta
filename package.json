@@ -1,0 +1,19 @@
+{
+  "name": "compra-ai-ios",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "echo 'Frontend estatico pronto'",
+    "cap:sync": "npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.0",
+    "@capacitor/ios": "^6.1.0",
+    "@capacitor/haptics": "^6.0.0",
+    "@capacitor/splash-screen": "^6.0.0",
+    "@capacitor/status-bar": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.0"
+  }
+}
