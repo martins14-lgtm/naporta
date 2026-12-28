@@ -5,20 +5,20 @@ workflows:
     integrations:
       app_store_connect: codemagic
     environment:
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.naporta.delivery
+      vars:
+        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
       node: 20
       xcode: latest
-      cocoapods: default
     scripts:
-      - name: Preparar pasta webDir (www)
+      - name: Preparar pasta webdir (www)
         script: |
+          rm -rf www
           mkdir -p www
           if [ -f "index.html" ]; then
             cp index.html www/index.html
           else
-            echo '<!doctype html><html><head><meta charset="utf-8"><title>Compra Aí</title></head><body></body></html>' > www/index.html
+            echo '<!doctype html><head><meta charset="utf-8"><title>Compra Aí</title></head><body><h1>Compra Aí</h1></body></html>' > www/index.html
           fi
       - name: Instalar dependências
         script: |
@@ -29,15 +29,21 @@ workflows:
             npx cap add ios
           fi
           npx cap sync ios
-      - name: Atualizar número de build
+      - name: Buscar ou criar assinatura da Apple
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "com.naporta.delivery" \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+      - name: Incrementar número do build
         script: |
           cd ios/App
           agvtool new-version -all ${BUILD_NUMBER:-1}
-          cd ../..
       - name: Configurar assinatura de código no Xcode
         script: |
           xcode-project use-profiles
-      - name: Gerar arquivo .ipa assinado
+      - name: Gerar arquivo IPA
         script: |
           xcode-project build-ipa \
             --workspace "ios/App/App.xcworkspace" \
