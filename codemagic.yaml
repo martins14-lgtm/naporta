@@ -29,6 +29,20 @@ workflows:
             npx cap add ios
           fi
           npx cap sync ios
+      - name: Aplicar ícone oficial do app (1024x1024)
+        script: |
+          ICON_FILE=""
+          if [ -f "icon-512.png" ]; then
+            ICON_FILE="icon-512.png"
+          elif [ -f "Icon-512.png" ]; then
+            ICON_FILE="Icon-512.png"
+          fi
+          if [ -n "$ICON_FILE" ]; then
+            sips -z 1024 1024 "$ICON_FILE" --out ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+            echo "Ícone aplicado com sucesso a partir de $ICON_FILE"
+          else
+            echo "AVISO: icon-512.png não encontrado na raiz do repositório"
+          fi
       - name: Atualizar iOS Deployment Target para 15.0
         script: |
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/App/App.xcodeproj/project.pbxproj
@@ -63,4 +77,4 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
-     
+
